@@ -236,7 +236,7 @@ def billing():
     settings = db.get_settings(conn)
     next_inv = f"{settings.get('invoice_prefix', 'SC-')}{int(settings.get('next_invoice_num', '1')):04d}"
     conn.close()
-    scan_url = f"http://{get_lan_ip()}:3000/scan"
+    scan_url = get_scan_url()
     return render_template("billing.html", variants=variants, parties=parties, next_inv=next_inv, scan_url=scan_url)
 
 
@@ -1662,10 +1662,19 @@ def get_lan_ip():
         return "127.0.0.1"
 
 
+def get_scan_url():
+    """Use the public HTTPS domain on Vercel/cloud, or the local Wi-Fi IP when running on PC."""
+    host = request.headers.get("X-Forwarded-Host") or request.host or ""
+    hostname = host.split(":")[0].lower()
+    if hostname and hostname not in ("127.0.0.1", "localhost"):
+        proto = request.headers.get("X-Forwarded-Proto") or request.scheme or "https"
+        return f"{proto}://{host}/scan"
+    return f"http://{get_lan_ip()}:3000/scan"
+
+
 @app.route("/scan")
 def phone_scanner():
-    scan_url = f"http://{get_lan_ip()}:3000/scan"
-    return render_template("phone_scanner.html", scan_url=scan_url)
+    return render_template("phone_scanner.html", scan_url=get_scan_url())
 
 
 @app.route("/api/scan-lookup")
