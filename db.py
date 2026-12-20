@@ -353,28 +353,35 @@ def init_db():
         if col_name not in existing_tq_cols:
             cur.execute(f"ALTER TABLE tag_queue ADD COLUMN {col_name} {col_def}")
 
-    # Seed defaults only if empty
-    if cur.execute("SELECT COUNT(*) FROM settings").fetchone()[0] == 0:
-        defaults = {
-            "store_name": "SANVI COLLECTION",
-            "store_subtitle": "Inventory Management",
-            "store_address": "Main Market Road, India",
-            "store_phone": "+91 98765 43210",
-            "store_gstin": "27AABCS1234F1Z5",
-            "store_state": "Maharashtra",
-            "invoice_prefix": "SC-",
-            "next_invoice_num": "1",
-            "next_barcode_num": "100006",
-            "next_style_num": "10",
-            "tag_width_mm": "50",
-            "tag_height_mm": "25",
-            "tag_printer_name": "AnyDesk Printer",
-            "user_name": "Admin",
-            "user_role": "Administrator",
-        }
-        cur.executemany(
-            "INSERT INTO settings (key, value) VALUES (?, ?)", defaults.items()
-        )
+    # Ensure default settings exist (without overwriting user customizations)
+    default_settings = {
+        "store_name": "SANVI COLLECTION",
+        "store_subtitle": "Inventory Management",
+        "store_address": "Main Market Road, India",
+        "store_phone": "+91 98765 43210",
+        "store_gstin": "27AABCS1234F1Z5",
+        "store_state": "Maharashtra",
+        "invoice_prefix": "SC-",
+        "next_invoice_num": "1",
+        "next_barcode_num": "100006",
+        "next_style_num": "10",
+        "tag_width_mm": "50",
+        "tag_height_mm": "25",
+        "tag_gap_mm": "3",
+        "tag_page_margin_mm": "4",
+        "tag_printer_name": "AnyDesk Printer",
+        "print_paper_size": "A4",
+        "print_orientation": "portrait",
+        "print_margin_mm": "10",
+        "print_font_size": "12",
+        "print_footer_note": "Thank you for shopping at SANVI COLLECTION!",
+        "user_name": "Admin",
+        "user_role": "Administrator",
+    }
+    cur.executemany(
+        "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+        default_settings.items(),
+    )
 
     if cur.execute("SELECT COUNT(*) FROM masters_categories").fetchone()[0] == 0:
         for cat in ["Kurti", "Saree", "Lehenga", "Tops", "Leggings", "Set", "Dupatta", "General"]:

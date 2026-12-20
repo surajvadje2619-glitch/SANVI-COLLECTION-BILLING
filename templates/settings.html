@@ -20,11 +20,41 @@
     <div class="col-3"><label class="field-label">Invoice Prefix</label><input type="text" name="invoice_prefix" value="{{ settings.invoice_prefix }}" /></div>
     <div class="col-3"><label class="field-label">Next Invoice #</label><input type="number" name="next_invoice_num" value="{{ settings.next_invoice_num }}" /></div>
     <div class="col-3"><label class="field-label">Next Barcode #</label><input type="number" name="next_barcode_num" value="{{ settings.next_barcode_num }}" /></div>
-    <div class="col-3"><label class="field-label">Tag Printer</label><input type="text" name="tag_printer_name" value="{{ settings.tag_printer_name }}" /></div>
-    <div class="col-3"><label class="field-label">Tag Width (mm)</label><input type="number" name="tag_width_mm" value="{{ settings.tag_width_mm }}" /></div>
-    <div class="col-3"><label class="field-label">Tag Height (mm)</label><input type="number" name="tag_height_mm" value="{{ settings.tag_height_mm }}" /></div>
     <div class="col-3"><label class="field-label">User Name</label><input type="text" name="user_name" value="{{ settings.user_name }}" /></div>
     <div class="col-3"><label class="field-label">User Role</label><input type="text" name="user_role" value="{{ settings.user_role }}" /></div>
+
+    <div class="col-12" id="print-setup" style="margin-top:8px;padding-top:14px;border-top:1px solid var(--border);">
+      <div class="card-title" style="margin-bottom:2px;">Print &amp; Page Setup</div>
+      <div class="card-sub" style="margin-bottom:8px;">Configure paper size, orientation, margins, and tag sheet layout for printing</div>
+    </div>
+
+    <div class="col-3">
+      <label class="field-label">Invoice Paper Size</label>
+      <select name="print_paper_size">
+        <option value="A4" {% if settings.print_paper_size == 'A4' %}selected{% endif %}>A4 (210 × 297 mm)</option>
+        <option value="A5" {% if settings.print_paper_size == 'A5' %}selected{% endif %}>A5 (148 × 210 mm)</option>
+        <option value="Letter" {% if settings.print_paper_size == 'Letter' %}selected{% endif %}>Letter</option>
+        <option value="80mm" {% if settings.print_paper_size == '80mm' %}selected{% endif %}>Thermal 80mm Receipt</option>
+        <option value="58mm" {% if settings.print_paper_size == '58mm' %}selected{% endif %}>Thermal 58mm Receipt</option>
+      </select>
+    </div>
+    <div class="col-3">
+      <label class="field-label">Page Orientation</label>
+      <select name="print_orientation">
+        <option value="portrait" {% if settings.print_orientation == 'portrait' %}selected{% endif %}>Portrait</option>
+        <option value="landscape" {% if settings.print_orientation == 'landscape' %}selected{% endif %}>Landscape</option>
+      </select>
+    </div>
+    <div class="col-3"><label class="field-label">Invoice Margin (mm)</label><input type="number" min="0" max="40" name="print_margin_mm" value="{{ settings.print_margin_mm or 10 }}" /></div>
+    <div class="col-3"><label class="field-label">Invoice Font Size (px)</label><input type="number" min="9" max="18" name="print_font_size" value="{{ settings.print_font_size or 12 }}" /></div>
+    <div class="col-12"><label class="field-label">Invoice Footer Note</label><input type="text" name="print_footer_note" value="{{ settings.print_footer_note }}" /></div>
+
+    <div class="col-3"><label class="field-label">Tag Printer</label><input type="text" name="tag_printer_name" value="{{ settings.tag_printer_name }}" /></div>
+    <div class="col-2"><label class="field-label">Tag Width (mm)</label><input type="number" min="20" name="tag_width_mm" value="{{ settings.tag_width_mm }}" /></div>
+    <div class="col-2"><label class="field-label">Tag Height (mm)</label><input type="number" min="15" name="tag_height_mm" value="{{ settings.tag_height_mm }}" /></div>
+    <div class="col-2"><label class="field-label">Tag Gap (mm)</label><input type="number" min="0" max="20" name="tag_gap_mm" value="{{ settings.tag_gap_mm or 3 }}" /></div>
+    <div class="col-3"><label class="field-label">Tag Page Margin (mm)</label><input type="number" min="0" max="30" name="tag_page_margin_mm" value="{{ settings.tag_page_margin_mm or 4 }}" /></div>
+
     <div class="col-12"><button type="submit" class="btn btn-primary">Save Settings</button></div>
   </div>
 </form>

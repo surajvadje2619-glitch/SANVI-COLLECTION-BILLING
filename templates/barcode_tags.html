@@ -1,5 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Barcode Tags — {{ settings.store_name|title }}{% endblock %}
+{% block head %}
+<style>
+  @media print {
+    @page { margin: {{ settings.tag_page_margin_mm or 4 }}mm; }
+    .tag-preview-grid { padding: 0 !important; background: #fff !important; }
+  }
+  .tag-preview-grid { gap: {{ settings.tag_gap_mm or 3 }}mm; }
+</style>
+{% endblock %}
 {% block content %}
 <div class="page-header no-print">
   <div>
@@ -16,6 +25,7 @@
     <button class="btn" onclick="tagAction('one_per_stock')">One per piece in stock</button>
     <button class="btn" onclick="tagAction('one_each')">1 each</button>
     <button class="btn" onclick="tagAction('clear')">Clear</button>
+    <a href="{{ url_for('settings') }}#print-setup" class="btn">Page Setup</a>
     <button class="btn btn-primary" onclick="printAndLogTags()">Print Tags</button>
   </div>
 </div>

@@ -1,18 +1,48 @@
 {% extends "base.html" %}
 {% block title %}Invoice {{ inv.invoice_no }} — {{ settings.store_name|title }}{% endblock %}
+{% block head %}
+<style>
+  {% set p_size = settings.print_paper_size or 'A4' %}
+  {% set p_orient = settings.print_orientation or 'portrait' %}
+  {% set p_margin = settings.print_margin_mm or '10' %}
+  {% set p_font = settings.print_font_size or '12' %}
+  @media print {
+    @page {
+      {% if p_size in ('80mm', '58mm') %}
+      size: {{ p_size }} auto;
+      {% else %}
+      size: {{ p_size }} {{ p_orient }};
+      {% endif %}
+      margin: {{ p_margin }}mm;
+    }
+    .invoice-sheet {
+      border: none !important;
+      box-shadow: none !important;
+      max-width: 100% !important;
+      padding: 0 !important;
+    }
+  }
+  .invoice-sheet {
+    font-size: {{ p_font }}px;
+    {% if p_size == '80mm' %}max-width: 80mm; padding: 8px;{% elif p_size == '58mm' %}max-width: 58mm; padding: 6px;{% elif p_size == 'A5' %}max-width: 560px;{% else %}max-width: 780px;{% endif %}
+    margin: 0 auto;
+  }
+</style>
+{% endblock %}
 {% block content %}
 <div class="page-header no-print">
   <div>
     <h1 class="page-title">Tax Invoice {{ inv.invoice_no }}</h1>
     <div class="page-sub">{{ inv.invoice_date }} · {{ inv.party_name }}</div>
   </div>
-  <div style="display:flex;gap:8px;">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
     <a href="{{ url_for('billing') }}" class="btn">← Billing Counter</a>
+    <a href="{{ url_for('settings') }}#print-setup" class="btn">Page Setup ({{ settings.print_paper_size or 'A4' }})</a>
     <button class="btn btn-primary" onclick="window.print()">Print Invoice</button>
   </div>
 </div>
 
-<div class="card" style="max-width:780px;margin:0 auto;">
+<div class="card invoice-sheet">
   <div style="display:flex;justify-content:space-between;border-bottom:2px solid #0f172a;padding-bottom:12px;margin-bottom:14px;">
     <div>
       <div style="font-size:20px;font-weight:800;">{{ settings.store_name }}</div>
@@ -74,7 +104,7 @@
   </div>
 
   <div style="margin-top:28px;border-top:1px dashed var(--border);padding-top:10px;display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-muted);">
-    <span>Thank you for shopping at {{ settings.store_name }}!</span>
+    <span>{{ settings.print_footer_note or ('Thank you for shopping at ' ~ settings.store_name ~ '!') }}</span>
     <span>Authorised Signatory</span>
   </div>
 </div>
