@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Stock — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Stock Management</h1>
+    <div class="page-sub">Product-wise stock register, movement ledger and manual adjustments</div>
+  </div>
+  <div class="tabs">
+    <a href="{{ url_for('stock', tab='register') }}" class="tab-btn {% if tab == 'register' %}active{% endif %}">Stock Register</a>
+    <a href="{{ url_for('stock', tab='ledger') }}" class="tab-btn {% if tab == 'ledger' %}active{% endif %}">Stock Ledger</a>
+    <a href="{{ url_for('stock', tab='low') }}" class="tab-btn {% if tab == 'low' %}active{% endif %}">Low Stock ({{ low_stock|length }})</a>
+  </div>
+</div>
+
+{% if tab == 'register' %}
+<div class="card">
+  <div class="card-title">Quick Stock Adjustment</div>
+  <form method="post" class="form-grid" style="align-items:end;">
+    <div class="col-4">
+      <label class="field-label">Item</label>
+      <select name="variant_id" required>
+        {% for v in variants %}
+        <option value="{{ v.id }}">{{ v.style_name }} ({{ v.item_code }}) — Stock: {{ "%.0f"|format(v.stock_qty) }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-2">
+      <label class="field-label">Type</label>
+      <select name="adj_type"><option value="Add">Add (+)</option><option value="Reduce">Reduce (−)</option></select>
+    </div>
+    <div class="col-2">
+      <label class="field-label">Qty</label>
+      <input type="number" name="qty" min="1" value="1" required />
+    </div>
+    <div class="col-2">
+      <label class="field-label">Notes</label>
+      <input type="text" name="notes" placeholder="Reason..." />
+    </div>
+    <div class="col-2">
+      <button type="submit" class="btn btn-primary" style="width:100%;">Update Stock</button>
+    </div>
+  </form>
+</div>
+
+<div class="card" style="padding:0;">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Item Code</th><th>Style</th><th>Size / Colour</th><th class="text-right">Cost ₹</th><th class="text-right">In Stock</th><th class="text-right">Stock Value ₹</th></tr></thead>
+      <tbody>
+        {% for v in variants %}
+        <tr>
+          <td>{{ v.item_code }}</td>
+          <td><strong>{{ v.style_name }}</strong></td>
+          <td>{{ v.size }}{% if v.colour %} · {{ v.colour }}{% endif %}</td>
+          <td class="text-right">₹{{ "%.0f"|format(v.cost_price) }}</td>
+          <td class="text-right"><strong>{{ "%.0f"|format(v.stock_qty) }} {{ v.unit }}</strong></td>
+          <td class="text-right">₹{{ "{:,.0f}".format(v.stock_qty * v.cost_price) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% elif tab == 'ledger' %}
+<div class="card" style="padding:0;">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Date/Time</th><th>Ref Type</th><th>Ref No</th><th>Item</th><th class="text-right">In</th><th class="text-right">Out</th><th class="text-right">Rate ₹</th><th>Notes</th></tr></thead>
+      <tbody>
+        {% for l in ledger %}
+        <tr>
+          <td>{{ l.created_at }}</td>
+          <td><span class="badge badge-blue">{{ l.ref_type }}</span></td>
+          <td>{{ l.ref_no }}</td>
+          <td><strong>{{ l.style_name }}</strong> ({{ l.item_code }})</td>
+          <td class="text-right" style="color:var(--success);">{% if l.qty_in %}+{{ "%.0f"|format(l.qty_in) }}{% else %}—{% endif %}</td>
+          <td class="text-right" style="color:var(--danger);">{% if l.qty_out %}-{{ "%.0f"|format(l.qty_out) }}{% else %}—{% endif %}</td>
+          <td class="text-right">₹{{ "%.0f"|format(l.rate) }}</td>
+          <td>{{ l.notes }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% else %}
+<div class="card" style="padding:0;">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Item Code</th><th>Style</th><th>Size / Colour</th><th class="text-right">In Stock</th><th class="text-right">Min Stock</th></tr></thead>
+      <tbody>
+        {% for v in low_stock %}
+        <tr>
+          <td>{{ v.item_code }}</td>
+          <td>{{ v.style_name }}</td>
+          <td>{{ v.size }} {{ v.colour }}</td>
+          <td class="text-right"><span class="badge badge-red">{{ "%.0f"|format(v.stock_qty) }}</span></td>
+          <td class="text-right">{{ "%.0f"|format(v.min_stock) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px;">All items are above minimum stock levels.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

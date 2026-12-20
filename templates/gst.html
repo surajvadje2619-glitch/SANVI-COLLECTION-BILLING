@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}GST — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">GST Compliance &amp; Returns</h1>
+    <div class="page-sub">GST Transactions, GSTR-1, Purchase Input Tax (ITC), GSTR-3B &amp; GSTR-9</div>
+  </div>
+  <div class="tabs">
+    <a href="{{ url_for('gst', tab='transactions') }}" class="tab-btn {% if tab == 'transactions' %}active{% endif %}">GST Transactions</a>
+    <a href="{{ url_for('gst', tab='gstr1') }}" class="tab-btn {% if tab == 'gstr1' %}active{% endif %}">GSTR-1</a>
+    <a href="{{ url_for('gst', tab='itc') }}" class="tab-btn {% if tab == 'itc' %}active{% endif %}">Purchase Input Tax</a>
+    <a href="{{ url_for('gst', tab='gstr3b') }}" class="tab-btn {% if tab == 'gstr3b' %}active{% endif %}">GSTR-3B</a>
+    <a href="{{ url_for('gst', tab='gstr9') }}" class="tab-btn {% if tab == 'gstr9' %}active{% endif %}">GSTR-9</a>
+  </div>
+</div>
+
+{% if tab in ('gstr3b', 'gstr9') %}
+<div class="grid-3" style="margin-bottom:16px;">
+  <div class="kpi-card"><div class="kpi-top"><span>Output GST (Sales)</span></div><div class="kpi-val">₹{{ "{:,.2f}".format(out_summary.tax) }}</div><div class="kpi-sub">On ₹{{ "{:,.2f}".format(out_summary.taxable) }} taxable</div></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Input Tax Credit (Purchases)</span></div><div class="kpi-val">₹{{ "{:,.2f}".format(in_summary.tax) }}</div><div class="kpi-sub">On ₹{{ "{:,.2f}".format(in_summary.taxable) }} taxable</div></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Net GST Payable</span></div><div class="kpi-val">₹{{ "{:,.2f}".format(out_summary.tax - in_summary.tax) }}</div><div class="kpi-sub">Output − ITC</div></div>
+</div>
+{% endif %}
+
+{% if tab == 'itc' %}
+<div class="card" style="padding:0;">
+  <table>
+    <thead><tr><th>Bill No</th><th>Date</th><th>Supplier</th><th>Item</th><th>HSN</th><th class="text-right">GST %</th><th class="text-right">ITC ₹</th></tr></thead>
+    <tbody>
+      {% for p in purch_gst %}
+      <tr><td>{{ p.bill_no }}</td><td>{{ p.bill_date }}</td><td>{{ p.party_name }}</td><td>{{ p.item_name }}</td><td>{{ p.hsn_code }}</td><td class="text-right">{{ "%.0f"|format(p.gst_rate) }}%</td><td class="text-right">₹{{ "%.2f"|format(p.tax_amount) }}</td></tr>
+      {% else %}
+      <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">No purchase input tax records yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card" style="padding:0;">
+  <table>
+    <thead><tr><th>Invoice</th><th>Date</th><th>Party</th><th>Item</th><th>HSN</th><th class="text-right">Taxable ₹</th><th class="text-right">GST %</th><th class="text-right">CGST ₹</th><th class="text-right">SGST ₹</th></tr></thead>
+    <tbody>
+      {% for s in sales_gst %}
+      <tr>
+        <td>{{ s.invoice_no }}</td><td>{{ s.invoice_date }}</td><td>{{ s.party_name }}</td><td>{{ s.item_name }}</td><td>{{ s.hsn_code }}</td>
+        <td class="text-right">₹{{ "%.2f"|format(s.taxable_value) }}</td><td class="text-right">{{ "%.0f"|format(s.gst_rate) }}%</td>
+        <td class="text-right">₹{{ "%.2f"|format(s.cgst) }}</td><td class="text-right">₹{{ "%.2f"|format(s.sgst) }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:24px;">No GST sales transactions yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

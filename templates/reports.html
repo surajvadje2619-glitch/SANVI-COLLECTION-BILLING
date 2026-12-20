@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+{% block title %}Reports — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Reports &amp; Downloads</h1>
+    <div class="page-sub">Daily, Monthly &amp; All-time Invoice reports, GST summaries &amp; CSV downloads</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a href="{{ url_for('export_csv', kind='daily_summary', period=flt.period, date=flt.date, month=flt.month, from_date=flt.from_date, to_date=flt.to_date) }}" class="btn">Download Daily CSV</a>
+    <a href="{{ url_for('export_csv', kind='monthly_summary') }}" class="btn">Download Monthly CSV</a>
+    <a href="{{ url_for('export_csv', kind='invoices', period=flt.period, date=flt.date, month=flt.month, from_date=flt.from_date, to_date=flt.to_date) }}" class="btn btn-primary">Download Invoices CSV</a>
+  </div>
+</div>
+
+<!-- Overall Business KPIs -->
+<div class="grid-4" style="margin-bottom:16px;">
+  <div class="kpi-card"><div class="kpi-top"><span>Total Sales (All)</span></div><div class="kpi-val">₹{{ "{:,.2f}".format(sales_total) }}</div></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Total Purchases (All)</span></div><div class="kpi-val">₹{{ "{:,.2f}".format(purch_total) }}</div></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Total Expenses (All)</span></div><div class="kpi-val">₹{{ "{:,.2f}".format(exp_total) }}</div></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Stock Value (Cost)</span></div><div class="kpi-val">₹{{ "{:,.2f}".format(stock_val) }}</div><div class="kpi-sub">MRP Value: ₹{{ "{:,.0f}".format(stock_mrp_val) }}</div></div>
+</div>
+
+<!-- Filter & Download Controls -->
+<div class="card" style="margin-bottom:16px;">
+  <form method="get" action="{{ url_for('reports') }}" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+    <div>
+      <label class="field-label">Report Type</label>
+      <select name="period" id="periodSelect" onchange="togglePeriodInputs()">
+        <option value="daily" {% if flt.period == 'daily' %}selected{% endif %}>Daily Report</option>
+        <option value="monthly" {% if flt.period == 'monthly' %}selected{% endif %}>Monthly Report</option>
+        <option value="custom" {% if flt.period == 'custom' %}selected{% endif %}>Custom Date Range</option>
+        <option value="all" {% if flt.period == 'all' %}selected{% endif %}>All Invoices</option>
+      </select>
+    </div>
+
+    <div id="wrapDaily" style="display:{% if flt.period == 'daily' %}block{% else %}none{% endif %};">
+      <label class="field-label">Select Date</label>
+      <input type="date" name="date" value="{{ flt.date }}" />
+    </div>
+
+    <div id="wrapMonthly" style="display:{% if flt.period == 'monthly' %}block{% else %}none{% endif %};">
+      <label class="field-label">Select Month</label>
+      <input type="month" name="month" value="{{ flt.month }}" />
+    </div>
+
+    <div id="wrapCustomFrom" style="display:{% if flt.period == 'custom' %}block{% else %}none{% endif %};">
+      <label class="field-label">From Date</label>
+      <input type="date" name="from_date" value="{{ flt.from_date }}" />
+    </div>
+
+    <div id="wrapCustomTo" style="display:{% if flt.period == 'custom' %}block{% else %}none{% endif %};">
+      <label class="field-label">To Date</label>
+      <input type="date" name="to_date" value="{{ flt.to_date }}" />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Apply Filter</button>
+  </form>
+
+  <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    <span style="font-size:12px;font-weight:600;color:var(--text-muted);margin-right:4px;">Download ({{ flt.label }}):</span>
+    <a class="btn btn-sm" href="{{ url_for('export_csv', kind='invoices', period=flt.period, date=flt.date, month=flt.month, from_date=flt.from_date, to_date=flt.to_date) }}">📄 Invoices CSV</a>
+    <a class="btn btn-sm" href="{{ url_for('export_csv', kind='invoices_detailed', period=flt.period, date=flt.date, month=flt.month, from_date=flt.from_date, to_date=flt.to_date) }}">📋 Item-wise Invoice Details CSV</a>
+    <a class="btn btn-sm" href="{{ url_for('export_csv', kind='daily_summary', period=flt.period, date=flt.date, month=flt.month, from_date=flt.from_date, to_date=flt.to_date) }}">📅 Daily Summary CSV</a>
+    <a class="btn btn-sm" href="{{ url_for('export_csv', kind='monthly_summary') }}">🗓️ Monthly Summary CSV</a>
+    <a class="btn btn-sm" href="{{ url_for('export_csv', kind='invoices', period='all') }}">📦 All Invoices CSV</a>
+    <a class="btn btn-sm" href="{{ url_for('export_csv', kind='purchases', period=flt.period, date=flt.date, month=flt.month, from_date=flt.from_date, to_date=flt.to_date) }}">🧾 Purchases CSV</a>
+    <a class="btn btn-sm" href="{{ url_for('export_csv', kind='expenses', period=flt.period, date=flt.date, month=flt.month, from_date=flt.from_date, to_date=flt.to_date) }}">💸 Expenses CSV</a>
+    <a class="btn btn-sm" href="{{ url_for('export_csv', kind='stock') }}">🏷️ Stock CSV</a>
+  </div>
+</div>
+
+<!-- Period Summary -->
+<div class="grid-4" style="margin-bottom:16px;">
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Invoices ({{ flt.label }})</span></div>
+    <div class="kpi-val">{{ invoices|length }}</div>
+    <div class="kpi-sub">Cash ₹{{ "%.0f"|format(mode_totals.get('Cash', 0)) }} · UPI ₹{{ "%.0f"|format(mode_totals.get('UPI', 0)) }}</div>
+  </div>
+  <div class="kpi-card"><div class="kpi-top"><span>Taxable Value</span></div><div class="kpi-val">₹{{ "{:,.2f}".format(period_taxable) }}</div></div>
+  <div class="kpi-card"><div class="kpi-top"><span>GST Collected</span></div><div class="kpi-val">₹{{ "{:,.2f}".format(period_gst) }}</div></div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Grand Total</span></div>
+    <div class="kpi-val">₹{{ "{:,.2f}".format(period_grand) }}</div>
+    <div class="kpi-sub">Card ₹{{ "%.0f"|format(mode_totals.get('Card', 0)) }} · Credit ₹{{ "%.0f"|format(mode_totals.get('Credit', 0)) }}</div>
+  </div>
+</div>
+
+<!-- Filtered Invoices List -->
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-title">Invoices — {{ flt.label }}</div>
+  <div class="card-sub">{{ invoices|length }} invoice(s) found</div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Invoice No</th>
+          <th>Date</th>
+          <th>Customer</th>
+          <th>Mode</th>
+          <th class="text-right">Items</th>
+          <th class="text-right">Taxable ₹</th>
+          <th class="text-right">GST ₹</th>
+          <th class="text-right">Grand Total ₹</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inv in invoices %}
+        <tr>
+          <td><strong>{{ inv.invoice_no }}</strong></td>
+          <td>{{ inv.invoice_date }}</td>
+          <td>{{ inv.party_name }}</td>
+          <td>{{ inv.payment_mode }}</td>
+          <td class="text-right">{{ inv.item_count }}</td>
+          <td class="text-right">₹{{ "%.2f"|format(inv.subtotal) }}</td>
+          <td class="text-right">₹{{ "%.2f"|format(inv.tax_total) }}</td>
+          <td class="text-right"><strong>₹{{ "%.2f"|format(inv.grand_total) }}</strong></td>
+          <td class="text-right"><a href="{{ url_for('invoice_print', inv_id=inv.id) }}" class="btn btn-sm">Print</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:20px;">No invoices found for {{ flt.label }}.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Daily & Monthly Summaries -->
+<div class="split-grid">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <div>
+        <div class="card-title">Day-wise Summary</div>
+        <div class="card-sub">Daily breakdown for {{ flt.label }}</div>
+      </div>
+      <a class="btn btn-sm" href="{{ url_for('export_csv', kind='daily_summary', period=flt.period, date=flt.date, month=flt.month, from_date=flt.from_date, to_date=flt.to_date) }}">Download CSV</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Date</th><th class="text-right">Bills</th><th class="text-right">Cash</th><th class="text-right">UPI</th><th class="text-right">Total ₹</th></tr>
+        </thead>
+        <tbody>
+          {% for d in daily_summary %}
+          <tr>
+            <td><strong>{{ d.day }}</strong></td>
+            <td class="text-right">{{ d.inv_count }}</td>
+            <td class="text-right">₹{{ "%.0f"|format(d.cash_total) }}</td>
+            <td class="text-right">₹{{ "%.0f"|format(d.upi_total) }}</td>
+            <td class="text-right"><strong>₹{{ "%.2f"|format(d.grand_total) }}</strong></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:16px;">No daily sales in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <div>
+        <div class="card-title">Month-wise Summary</div>
+        <div class="card-sub">All months</div>
+      </div>
+      <a class="btn btn-sm" href="{{ url_for('export_csv', kind='monthly_summary') }}">Download CSV</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Month</th><th class="text-right">Bills</th><th class="text-right">GST ₹</th><th class="text-right">Total ₹</th></tr>
+        </thead>
+        <tbody>
+          {% for m in monthly_summary %}
+          <tr>
+            <td><strong>{{ m.month }}</strong></td>
+            <td class="text-right">{{ m.inv_count }}</td>
+            <td class="text-right">₹{{ "%.2f"|format(m.gst) }}</td>
+            <td class="text-right"><strong>₹{{ "%.2f"|format(m.grand_total) }}</strong></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:16px;">No monthly sales yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Audit, Scan & Print Logs -->
+<div class="split-grid-equal" style="margin-top:16px;">
+  <div class="card">
+    <div class="card-title">Recent Activity Log</div>
+    <div class="card-sub">Invoices, settings, label prints &amp; backups recorded in SQLite</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Type</th><th>Summary</th><th>By</th></tr>
+        </thead>
+        <tbody>
+          {% for a in activity_logs %}
+          <tr>
+            <td style="font-size:11px;color:var(--text-muted);">{{ a.created_at }}</td>
+            <td><span class="badge">{{ a.entity_type }}</span></td>
+            <td>{{ a.summary }}</td>
+            <td>{{ a.actor }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:16px;">No activity logged yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Phone &amp; Camera Scan History</div>
+    <div class="card-sub">Every barcode scanned via /scan</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Barcode</th><th>Product</th><th>Sent</th></tr>
+        </thead>
+        <tbody>
+          {% for s in scan_logs %}
+          <tr>
+            <td style="font-size:11px;color:var(--text-muted);">{{ s.created_at }}</td>
+            <td><code>{{ s.barcode }}</code></td>
+            <td>{{ s.style_name or 'Not found' }}</td>
+            <td>{% if s.sent_to_billing %}<span class="badge badge-green">Yes</span>{% else %}Lookup{% endif %}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:16px;">No scans recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function togglePeriodInputs() {
+  const p = document.getElementById("periodSelect").value;
+  document.getElementById("wrapDaily").style.display = p === "daily" ? "block" : "none";
+  document.getElementById("wrapMonthly").style.display = p === "monthly" ? "block" : "none";
+  document.getElementById("wrapCustomFrom").style.display = p === "custom" ? "block" : "none";
+  document.getElementById("wrapCustomTo").style.display = p === "custom" ? "block" : "none";
+}
+</script>
+{% endblock %}

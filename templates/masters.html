@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Masters — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Masters</h1>
+    <div class="page-sub">Manage Categories, Brands, Units, Size Sets, Colours &amp; GST Price Rules</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title">Categories, Brands &amp; Units</div>
+    <div style="display:grid;gap:10px;margin-top:10px;">
+      <form method="post" style="display:flex;gap:6px;"><input type="hidden" name="mtype" value="category"/><input type="text" name="name" placeholder="New Category..." required/><button class="btn btn-primary btn-sm">Add</button></form>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">{% for c in categories %}<span class="badge badge-gray">{{ c.name }}</span>{% endfor %}</div>
+
+      <form method="post" style="display:flex;gap:6px;"><input type="hidden" name="mtype" value="brand"/><input type="text" name="name" placeholder="New Brand..." required/><button class="btn btn-primary btn-sm">Add</button></form>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">{% for b in brands %}<span class="badge badge-gray">{{ b.name }}</span>{% endfor %}</div>
+
+      <form method="post" style="display:flex;gap:6px;"><input type="hidden" name="mtype" value="unit"/><input type="text" name="name" placeholder="New Unit..." required/><button class="btn btn-primary btn-sm">Add</button></form>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">{% for u in units %}<span class="badge badge-gray">{{ u.name }}</span>{% endfor %}</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Size Sets &amp; Colours</div>
+    <form method="post" style="display:flex;gap:6px;margin:10px 0;">
+      <input type="hidden" name="mtype" value="size_set"/>
+      <input type="text" name="name" placeholder="Size Set Name" required style="width:140px;"/>
+      <input type="text" name="sizes" placeholder="S, M, L, XL" required/>
+      <button class="btn btn-primary btn-sm">Save</button>
+    </form>
+    {% for ss in size_sets %}<div style="font-size:12.5px;margin-bottom:4px;"><strong>{{ ss.name }}:</strong> {{ ss.sizes }}</div>{% endfor %}
+
+    <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;"/>
+    <form method="post" style="display:flex;gap:6px;margin-bottom:8px;">
+      <input type="hidden" name="mtype" value="colour"/>
+      <input type="text" name="name" placeholder="Colour Name" required/>
+      <input type="text" name="code" placeholder="Code (BLK)" required style="width:100px;"/>
+      <button class="btn btn-primary btn-sm">Add</button>
+    </form>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">{% for c in colours %}<span class="badge badge-blue">{{ c.name }} ({{ c.code }})</span>{% endfor %}</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">GST Price Rules (HSN 61–63 Garment Slabs)</div>
+  <div class="card-sub">Automatically picks GST rate based on piece selling price for HSN chapters 61, 62, 63</div>
+  <form method="post" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+    <input type="hidden" name="mtype" value="gst_rule"/>
+    <input type="text" name="hsn_prefix" placeholder="HSN Prefix (62)" required style="width:130px;"/>
+    <input type="number" step="0.01" name="min_price" placeholder="Min ₹" required style="width:110px;"/>
+    <input type="number" step="0.01" name="max_price" placeholder="Max ₹ (blank=∞)" style="width:140px;"/>
+    <input type="number" step="0.1" name="gst_rate" placeholder="GST %" required style="width:100px;"/>
+    <button class="btn btn-primary btn-sm">Add Rule</button>
+  </form>
+  <table>
+    <thead><tr><th>HSN Prefix</th><th>Min Price ₹</th><th>Max Price ₹</th><th>GST Rate</th></tr></thead>
+    <tbody>
+      {% for r in gst_rules %}
+      <tr><td>{{ r.hsn_prefix }}</td><td>₹{{ r.min_price }}</td><td>{{ '₹' ~ r.max_price if r.max_price else 'No limit' }}</td><td><strong>{{ r.gst_rate }}%</strong></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

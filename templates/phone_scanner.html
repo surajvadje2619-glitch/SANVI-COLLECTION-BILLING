@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% block title %}Phone Scanner — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Phone Barcode Scanner</h1>
+    <div class="page-sub">Scan product barcodes from your phone camera and send directly to the PC Billing Counter</div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <a href="{{ url_for('billing') }}" class="btn btn-primary">Open Billing Counter</a>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:14px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <div>
+      <div class="card-title" style="margin-bottom:2px;">Open on your Phone (same Wi-Fi)</div>
+      <div style="font-size:13px;color:var(--text-muted);">
+        Phone browser mein yeh URL open karein: <strong id="lanUrlText" style="color:var(--text);">{{ scan_url }}</strong>
+      </div>
+    </div>
+    <button class="btn" onclick="navigator.clipboard.writeText('{{ scan_url }}');showToast('URL copied!');">Copy Phone Link</button>
+  </div>
+</div>
+
+<div class="split-grid">
+  <div class="card">
+    <div class="card-title">Scan Barcode</div>
+    <div class="card-sub">Use your phone camera or enter barcode manually</div>
+
+    <!-- Primary HTTP-safe Phone Camera Capture -->
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+      <label class="btn btn-primary" style="cursor:pointer;flex:1;justify-content:center;padding:12px 16px;font-size:14px;">
+        📷 Snap Barcode Photo (Phone Camera)
+        <input type="file" id="photoScanInput" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoScan(this)" />
+      </label>
+      <button type="button" class="btn" id="liveCamBtn" onclick="toggleLiveCamera()" style="padding:12px 16px;">
+        🎥 Start Live Camera
+      </button>
+    </div>
+
+    <!-- Live Camera Preview -->
+    <div id="liveCamWrap" style="display:none;margin-bottom:14px;position:relative;background:#0f172a;border-radius:10px;overflow:hidden;">
+      <video id="liveCamVideo" playsinline muted style="width:100%;max-height:280px;object-fit:cover;display:block;"></video>
+      <div style="position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center;">
+        <div style="width:72%;height:70px;border:2px solid #22c55e;border-radius:8px;box-shadow:0 0 0 9999px rgba(0,0,0,.28);"></div>
+      </div>
+      <div style="padding:8px 12px;color:#e2e8f0;font-size:12px;display:flex;justify-content:space-between;align-items:center;">
+        <span>Point camera at barcode...</span>
+        <button class="btn btn-sm" onclick="stopLiveCamera()">Stop</button>
+      </div>
+    </div>
+
+    <div id="camNotice" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:12px;"></div>
+
+    <!-- Manual / Bluetooth Scanner Input -->
+    <div style="display:flex;gap:8px;margin-bottom:12px;">
+      <input type="text" id="manualBarcodeInput" placeholder="Enter barcode (e.g. 100005) or item code..." onkeydown="if(event.key==='Enter'){lookupBarcode(this.value);}" />
+      <button class="btn" onclick="lookupBarcode(document.getElementById('manualBarcodeInput').value)">Lookup</button>
+    </div>
+
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+      <input type="checkbox" id="autoSendToggle" checked />
+      Auto-send scanned item to PC Billing Counter
+    </label>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Scanned Product</div>
+    <div class="card-sub">Product details &amp; send status</div>
+
+    <div id="scanResultBox" style="padding:18px;border:1px dashed var(--border);border-radius:8px;text-align:center;color:var(--text-muted);font-size:13px;">
+      No barcode scanned yet.
+    </div>
+
+    <div style="margin-top:16px;">
+      <div style="font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Recent Scans</div>
+      <div id="recentScansList" style="font-size:12px;color:var(--text-muted);">None yet</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/scanner.js') }}"></script>
+<script>
+let liveStream = null;
+let liveTimer = null;
+let lastScannedCode = "";
+let lastScannedAt = 0;
+const recentScans = [];
+
+async function handlePhotoScan(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  showToast("Reading barcode from photo...");
+  const code = await window.SanviScanner.decodeImageFile(file);
+  input.value = "";
+  if (code) {
+    await lookupBarcode(code);
+  } else {
+    showToast("Barcode detect nahi hua — clear photo lein ya manual enter karein.");
+  }
+}
+
+async function toggleLiveCamera() {
+  if (liveStream) {
+    stopLiveCamera();
+    return;
+  }
+  const notice = document.getElementById("camNotice");
+  notice.style.display = "none";
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    notice.textContent = "Live camera requires HTTPS or localhost. Phone par plain HTTP ke liye upar 'Snap Barcode Photo' button use karein — woh bina HTTPS ke kaam karta hai.";
+    notice.style.display = "block";
+    return;
+  }
+  try {
+    liveStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } },
+      audio: false
+    });
+    const video = document.getElementById("liveCamVideo");
+    video.srcObject = liveStream;
+    await video.play();
+    document.getElementById("liveCamWrap").style.display = "block";
+    document.getElementById("liveCamBtn").textContent = "⏹ Stop Live Camera";
+
+    liveTimer = setInterval(async () => {
+      if (!liveStream || video.readyState < 2) return;
+      const code = await window.SanviScanner.decodeImageSource(video);
+      if (code) {
+        const now = Date.now();
+        if (code === lastScannedCode && now - lastScannedAt < 2500) return;
+        lastScannedCode = code;
+        lastScannedAt = now;
+        await lookupBarcode(code);
+      }
+    }, 400);
+  } catch (err) {
+    notice.textContent = "Camera access nahi mila (" + err.message + "). 'Snap Barcode Photo' button use karein.";
+    notice.style.display = "block";
+  }
+}
+
+function stopLiveCamera() {
+  if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+  if (liveStream) {
+    liveStream.getTracks().forEach((t) => t.stop());
+    liveStream = null;
+  }
+  document.getElementById("liveCamWrap").style.display = "none";
+  document.getElementById("liveCamBtn").textContent = "🎥 Start Live Camera";
+}
+
+async function lookupBarcode(rawCode) {
+  const code = (rawCode || "").trim();
+  if (!code) return;
+  document.getElementById("manualBarcodeInput").value = code;
+
+  const resp = await fetch(`/api/scan-lookup?q=${encodeURIComponent(code)}`);
+  const data = await resp.json();
+  const box = document.getElementById("scanResultBox");
+
+  if (!data.ok) {
+    box.innerHTML = `<div style="color:#dc2626;font-weight:600;">${data.error}</div>`;
+    showToast(data.error);
+    return;
+  }
+
+  const item = data.item;
+  const autoSend = document.getElementById("autoSendToggle").checked;
+  box.style.textAlign = "left";
+  box.innerHTML = `
+    <div style="font-size:16px;font-weight:700;color:var(--text);">${item.style_name}</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">
+      ${item.style_code} · ${item.item_code} · Barcode: <code>${item.barcode}</code>
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:13px;margin-bottom:12px;">
+      <span>Size: <strong>${item.size || '—'}</strong></span>
+      <span>Colour: <strong>${item.colour || '—'}</strong></span>
+      <span>Stock: <strong>${item.stock_qty} ${item.unit}</strong></span>
+      <span>Price: <strong>₹${Math.round(item.retail_price || item.mrp)}</strong></span>
+    </div>
+    <button class="btn btn-primary" style="width:100%;" onclick="sendToBilling('${item.barcode}')">
+      Send to PC Billing Counter
+    </button>
+    <div id="sentStatusMsg" style="margin-top:8px;font-size:12px;color:#16a34a;font-weight:600;"></div>
+  `;
+
+  if (autoSend) {
+    await sendToBilling(item.barcode);
+  }
+}
+
+async function sendToBilling(barcode) {
+  const resp = await fetch("/api/scan-queue", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ barcode })
+  });
+  const data = await resp.json();
+  if (data.ok) {
+    const msg = document.getElementById("sentStatusMsg");
+    if (msg) msg.textContent = "✓ Sent to PC Billing Counter!";
+    showToast("Sent to PC Billing: " + barcode);
+    recentScans.unshift(`${new Date().toLocaleTimeString()} — ${barcode}`);
+    if (recentScans.length > 6) recentScans.pop();
+    document.getElementById("recentScansList").innerHTML =
+      recentScans.map((s) => `<div style="padding:3px 0;border-bottom:1px solid var(--border);">${s}</div>`).join("");
+  }
+}
+</script>
+{% endblock %}

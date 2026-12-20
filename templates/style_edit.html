@@ -1,0 +1,362 @@
+{% extends "base.html" %}
+{% block title %}{{ style.style_code }} · {{ style.name or 'New Style' }} — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('styles') }}">Styles</a> <span>›</span> <span>{{ style.style_code }}</span>
+</div>
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ style.style_code }} · {{ style.name or 'New Style' }}</h1>
+    <div class="page-sub" id="styleMetaSub">{{ variants|length }} size/colour item(s) · {{ "%.0f"|format(variants|sum(attribute='stock_qty')) }} {{ style.unit }} in stock</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a href="{{ url_for('styles') }}" class="btn">← Styles</a>
+    {% if style.id %}
+    <form method="post" action="{{ url_for('style_queue_tags', style_id=style.id) }}" style="display:inline;">
+      <button type="submit" class="btn">Print tags</button>
+    </form>
+    <form method="post" action="{{ url_for('style_delete', style_id=style.id) }}" style="display:inline;" onsubmit="return confirm('Delete this style and all its variants?')">
+      <button type="submit" class="btn btn-danger">Delete</button>
+    </form>
+    {% endif %}
+    <button type="button" class="btn btn-primary" onclick="saveStyle()">Save changes</button>
+  </div>
+</div>
+
+<!-- Style Details Card -->
+<div class="card">
+  <div class="card-title">Style</div>
+  <div class="card-sub">What every size and colour of it shares. A change here is made to all of them.</div>
+
+  <div class="form-grid">
+    <div class="col-12">
+      <label class="field-label">Kind of stock *</label>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <select id="stKind" style="width:140px;">
+          <option value="Garment" {% if style.kind == 'Garment' %}selected{% endif %}>Garment</option>
+          <option value="General" {% if style.kind == 'General' %}selected{% endif %}>General</option>
+        </select>
+        <span class="field-hint">Fixed once the style is made.</span>
+      </div>
+    </div>
+
+    <div class="col-6">
+      <label class="field-label">Style Name *</label>
+      <input id="stName" type="text" value="{{ style.name }}" oninput="updateTagCounter()" placeholder="e.g. Cotton Mix Kurti" />
+    </div>
+    <div class="col-3">
+      <label class="field-label">Style Code</label>
+      <input id="stCode" type="text" value="{{ style.style_code }}" />
+      <div class="field-hint">Item codes already made keep theirs</div>
+    </div>
+    <div class="col-3">
+      <label class="field-label" style="display:flex;justify-content:space-between;">
+        <span>Tag Description</span>
+        <span id="tagCharCount" style="font-weight:400;color:var(--text-muted);">{{ (style.tag_description or '')|length }}/24</span>
+      </label>
+      <input id="stTagDesc" type="text" maxlength="24" value="{{ style.tag_description }}" oninput="updateTagCounter()" />
+      <div class="field-hint">Printed on the barcode tag. Blank: the start of the name.</div>
+    </div>
+
+    <div class="col-3">
+      <label class="field-label">Category</label>
+      <select id="stCategory">
+        {% for c in categories %}<option value="{{ c }}" {% if style.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-3">
+      <label class="field-label">Brand</label>
+      <select id="stBrand">
+        {% for b in brands %}<option value="{{ b }}" {% if style.brand == b %}selected{% endif %}>{{ b }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-3">
+      <label class="field-label">Unit</label>
+      <select id="stUnit">
+        {% for u in units %}<option value="{{ u }}" {% if style.unit == u %}selected{% endif %}>{{ u }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-3">
+      <label class="field-label">Status</label>
+      <select id="stStatus">
+        <option value="Active" {% if style.status == 'Active' %}selected{% endif %}>Active</option>
+        <option value="Inactive" {% if style.status == 'Inactive' %}selected{% endif %}>Inactive</option>
+      </select>
+    </div>
+
+    <div class="col-3">
+      <label class="field-label">HSN Code</label>
+      <input id="stHsn" type="text" value="{{ style.hsn_code }}" placeholder="e.g. 6205 for men's shirts" />
+    </div>
+    <div class="col-3">
+      <label class="field-label">GST Rate</label>
+      <select id="stGst">
+        {% for r in [0, 5, 12, 18, 28] %}
+        <option value="{{ r }}" {% if style.gst_rate|int == r %}selected{% endif %}>{{ r }}%</option>
+        {% endfor %}
+      </select>
+      <div class="field-hint">For HSN 61–63 the rate follows the price per piece (Masters → GST Price Rules); this rate is used otherwise.</div>
+    </div>
+    <div class="col-6" style="display:flex;align-items:center;padding-top:16px;">
+      <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;">
+        <input id="stInclGst" type="checkbox" {% if style.prices_include_gst %}checked{% endif %} style="margin-top:3px;" />
+        <span>
+          <strong>Prices include GST</strong><br>
+          <span class="field-hint">An MRP is "inclusive of all taxes" — leave this ticked for retail.</span>
+        </span>
+      </label>
+    </div>
+
+    <div class="col-12">
+      <label class="field-label">Remarks</label>
+      <textarea id="stRemarks" rows="2">{{ style.remarks }}</textarea>
+    </div>
+  </div>
+</div>
+
+<!-- Sizes and Colours -->
+<div class="card">
+  <div class="card-title">Sizes and colours</div>
+  <div class="card-sub">Tick the sizes this style is made in, and add its colours if it comes in more than one. Every size of every colour becomes its own item.</div>
+
+  <div class="form-grid" style="margin-bottom:14px;">
+    <div class="col-4">
+      <label class="field-label">Size Set *</label>
+      <select id="stSizeSet" onchange="renderSizeCheckboxes()">
+        {% for sname in size_sets.keys() %}
+        <option value="{{ sname }}" {% if style.size_set == sname %}selected{% endif %}>{{ sname }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-8">
+      <label class="field-label">Sizes it is made in</label>
+      <div id="sizeCheckboxWrap" style="display:flex;gap:14px;flex-wrap:wrap;padding-top:6px;"></div>
+    </div>
+  </div>
+
+  <div>
+    <label class="field-label">Colours (optional)</label>
+    <div id="colourWrap" style="display:flex;gap:12px;flex-wrap:wrap;padding-top:4px;">
+      {% for c in colours %}
+      <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-size:12.5px;">
+        <input type="checkbox" class="colour-cb" value="{{ c.name }}" data-code="{{ c.code }}"
+               {% if c.name in style.selected_colours %}checked{% endif %} onchange="rebuildVariantsFromMatrix()" />
+        {{ c.name }}
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<!-- Prices and Stock -->
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+    <div>
+      <div class="card-title">Prices and stock</div>
+      <div class="card-sub" style="margin-bottom:0;">One line per size. The retail price is the MRP unless you type another; nothing can be priced above its MRP.</div>
+    </div>
+    <div class="tabs">
+      <button type="button" class="tab-btn active" id="tabPricesBtn" onclick="switchVariantTab('prices')">Prices &amp; stock</button>
+      <button type="button" class="tab-btn" id="tabBarcodesBtn" onclick="switchVariantTab('barcodes')">Barcodes</button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Size</th>
+          <th>Item code</th>
+          <th class="col-price">MRP ₹</th>
+          <th class="col-price">Retail ₹</th>
+          <th class="col-price">Cost ₹</th>
+          <th class="col-price">Opening</th>
+          <th class="col-price">In stock</th>
+          <th class="col-price">Min.</th>
+          <th class="col-barcode" style="display:none;">Barcode</th>
+          <th>Status</th>
+        </tr>
+        <tr class="col-price" style="background:#f8fafc;">
+          <td colspan="2"><button type="button" class="btn btn-sm" onclick="applyBulkRow()">All rows · Apply</button></td>
+          <td><input id="bulkMrp" type="number" placeholder="—" /></td>
+          <td><input id="bulkRetail" type="number" placeholder="—" /></td>
+          <td><input id="bulkCost" type="number" placeholder="—" /></td>
+          <td><input id="bulkOpen" type="number" placeholder="—" /></td>
+          <td></td>
+          <td><input id="bulkMin" type="number" placeholder="—" /></td>
+          <td></td>
+        </tr>
+      </thead>
+      <tbody id="variantsBody"></tbody>
+    </table>
+  </div>
+  <div class="field-hint" id="variantCountNote" style="margin-top:8px;"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const STYLE_ID = {{ style.id|tojson }};
+const SIZE_SETS = {{ size_sets|tojson }};
+const COLOUR_CODES = { {% for c in colours %}{{ c.name|tojson }}: {{ c.code|tojson }},{% endfor %} };
+let selectedSizes = {{ style.selected_sizes|tojson }};
+let variants = {{ variants|tojson }};
+let activeTab = "prices";
+
+function updateTagCounter() {
+  const val = document.getElementById("stTagDesc").value;
+  document.getElementById("tagCharCount").textContent = `${val.length}/24`;
+}
+
+function renderSizeCheckboxes() {
+  const setName = document.getElementById("stSizeSet").value;
+  const sizes = SIZE_SETS[setName] || [];
+  const wrap = document.getElementById("sizeCheckboxWrap");
+  wrap.innerHTML = sizes.map(sz => {
+    const checked = selectedSizes.includes(sz) ? "checked" : "";
+    return `<label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-size:13px;">
+      <input type="checkbox" value="${sz}" ${checked} onchange="onSizeToggle(this)" /> ${sz}
+    </label>`;
+  }).join("");
+}
+
+function onSizeToggle(cb) {
+  if (cb.checked) {
+    if (!selectedSizes.includes(cb.value)) selectedSizes.push(cb.value);
+  } else {
+    selectedSizes = selectedSizes.filter(s => s !== cb.value);
+  }
+  rebuildVariantsFromMatrix();
+}
+
+function getSelectedColours() {
+  return Array.from(document.querySelectorAll(".colour-cb:checked")).map(cb => cb.value);
+}
+
+function rebuildVariantsFromMatrix() {
+  const styleCode = document.getElementById("stCode").value.trim() || "ST-NEW";
+  const cols = getSelectedColours();
+  const sizes = selectedSizes.length ? selectedSizes : ["Free Size"];
+  const colourList = cols.length ? cols : [""];
+
+  const next = [];
+  sizes.forEach(sz => {
+    colourList.forEach(col => {
+      const existing = variants.find(v => v.size === sz && (v.colour || "") === col);
+      if (existing) {
+        next.push(existing);
+      } else {
+        const szPart = sz.replace(/\s+/g, "").toUpperCase();
+        const colPart = col ? "-" + (COLOUR_CODES[col] || col.slice(0, 3).toUpperCase()) : "";
+        next.push({
+          id: null,
+          item_code: `${styleCode}-${szPart}${colPart}`,
+          barcode: "",
+          size: sz,
+          colour: col,
+          mrp: 0,
+          retail_price: 0,
+          cost_price: 0,
+          opening_stock: 0,
+          stock_qty: 0,
+          min_stock: 0,
+          status: "Active"
+        });
+      }
+    });
+  });
+  variants = next;
+  renderVariants();
+}
+
+function renderVariants() {
+  const tbody = document.getElementById("variantsBody");
+  tbody.innerHTML = variants.map((v, i) => `
+    <tr>
+      <td><strong>${v.size}</strong>${v.colour ? `<br><span style="font-size:11px;color:var(--text-muted);">${v.colour}</span>` : ""}</td>
+      <td><input type="text" value="${v.item_code}" onchange="variants[${i}].item_code=this.value" style="min-width:130px;" /></td>
+      <td class="col-price"><input type="number" value="${v.mrp}" onchange="variants[${i}].mrp=parseFloat(this.value)||0" /></td>
+      <td class="col-price"><input type="number" value="${v.retail_price}" onchange="variants[${i}].retail_price=parseFloat(this.value)||0" /></td>
+      <td class="col-price"><input type="number" value="${v.cost_price}" onchange="variants[${i}].cost_price=parseFloat(this.value)||0" /></td>
+      <td class="col-price"><input type="number" value="${v.opening_stock}" onchange="variants[${i}].opening_stock=parseFloat(this.value)||0; if(!variants[${i}].id) variants[${i}].stock_qty=variants[${i}].opening_stock; renderVariants()" /></td>
+      <td class="col-price"><strong>${v.stock_qty}</strong></td>
+      <td class="col-price"><input type="number" value="${v.min_stock}" onchange="variants[${i}].min_stock=parseFloat(this.value)||0" /></td>
+      <td class="col-barcode" style="display:none;"><input type="text" value="${v.barcode || ''}" placeholder="Auto" onchange="variants[${i}].barcode=this.value" /></td>
+      <td>
+        <select onchange="variants[${i}].status=this.value">
+          <option value="Active" ${v.status === 'Active' ? 'selected' : ''}>Active</option>
+          <option value="Inactive" ${v.status === 'Inactive' ? 'selected' : ''}>Inactive</option>
+        </select>
+      </td>
+    </tr>
+  `).join("");
+  switchVariantTab(activeTab);
+  document.getElementById("variantCountNote").textContent = `${variants.length} item(s). A blank item code is made from the style code, size and colour.`;
+}
+
+function switchVariantTab(tab) {
+  activeTab = tab;
+  document.getElementById("tabPricesBtn").classList.toggle("active", tab === "prices");
+  document.getElementById("tabBarcodesBtn").classList.toggle("active", tab === "barcodes");
+  document.querySelectorAll(".col-price").forEach(el => el.style.display = tab === "prices" ? "" : "none");
+  document.querySelectorAll(".col-barcode").forEach(el => el.style.display = tab === "barcodes" ? "" : "none");
+}
+
+function applyBulkRow() {
+  const mrp = document.getElementById("bulkMrp").value;
+  const ret = document.getElementById("bulkRetail").value;
+  const cost = document.getElementById("bulkCost").value;
+  const open = document.getElementById("bulkOpen").value;
+  const min = document.getElementById("bulkMin").value;
+  variants.forEach(v => {
+    if (mrp !== "") v.mrp = parseFloat(mrp) || 0;
+    if (ret !== "") v.retail_price = parseFloat(ret) || 0;
+    if (cost !== "") v.cost_price = parseFloat(cost) || 0;
+    if (open !== "") { v.opening_stock = parseFloat(open) || 0; if (!v.id) v.stock_qty = v.opening_stock; }
+    if (min !== "") v.min_stock = parseFloat(min) || 0;
+  });
+  renderVariants();
+  showToast("Applied to all rows");
+}
+
+async function saveStyle() {
+  const payload = {
+    kind: document.getElementById("stKind").value,
+    name: document.getElementById("stName").value.trim(),
+    style_code: document.getElementById("stCode").value.trim(),
+    tag_description: document.getElementById("stTagDesc").value.trim(),
+    category: document.getElementById("stCategory").value,
+    brand: document.getElementById("stBrand").value,
+    unit: document.getElementById("stUnit").value,
+    status: document.getElementById("stStatus").value,
+    hsn_code: document.getElementById("stHsn").value.trim(),
+    gst_rate: parseFloat(document.getElementById("stGst").value) || 0,
+    prices_include_gst: document.getElementById("stInclGst").checked,
+    remarks: document.getElementById("stRemarks").value,
+    size_set: document.getElementById("stSizeSet").value,
+    selected_sizes: selectedSizes,
+    selected_colours: getSelectedColours(),
+    variants: variants
+  };
+  const url = STYLE_ID ? `/styles/${STYLE_ID}` : `/styles/new`;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const data = await resp.json();
+  if (data.ok) {
+    window.location.href = `/styles/${data.style_id}`;
+  } else {
+    showToast(data.error || "Error saving style");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  renderSizeCheckboxes();
+  if (!variants.length) rebuildVariantsFromMatrix();
+  else renderVariants();
+});
+</script>
+{% endblock %}

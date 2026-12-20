@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Purchases & Expenses — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Purchases &amp; Expenses</h1>
+    <div class="page-sub">Record supplier purchase bills (updates stock &amp; ITC) and business expenses</div>
+  </div>
+  <div class="tabs">
+    <a href="{{ url_for('purchases', tab='bills') }}" class="tab-btn {% if tab == 'bills' %}active{% endif %}">Purchase Bills</a>
+    <a href="{{ url_for('purchases', tab='expenses') }}" class="tab-btn {% if tab == 'expenses' %}active{% endif %}">Expenses</a>
+  </div>
+</div>
+
+{% if tab == 'bills' %}
+<div class="card">
+  <div class="card-title">New Purchase Bill</div>
+  <div class="form-grid" style="margin-bottom:12px;">
+    <div class="col-3">
+      <label class="field-label">Supplier</label>
+      <select id="pbParty">
+        <option value="">Cash Supplier</option>
+        {% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-3"><label class="field-label">Bill No</label><input id="pbNo" type="text" placeholder="e.g. INV-884" /></div>
+    <div class="col-3"><label class="field-label">Bill Date</label><input id="pbDate" type="date" value="{{ today_str }}" /></div>
+    <div class="col-3">
+      <label class="field-label">Payment Mode</label>
+      <select id="pbMode"><option value="Credit">Credit</option><option value="Cash">Cash</option><option value="Bank / UPI">Bank / UPI</option></select>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:8px;margin-bottom:10px;">
+    <select id="pbAddVariant" style="max-width:340px;" onchange="if(this.value){addPurchaseItem(parseInt(this.value));this.value='';}">
+      <option value="">+ Add product to bill...</option>
+      {% for v in variants %}<option value="{{ v.id }}">{{ v.style_name }} ({{ v.size }} {{ v.colour }}) — {{ v.item_code }}</option>{% endfor %}
+    </select>
+  </div>
+  <table>
+    <thead><tr><th>Item</th><th style="width:80px;">Qty</th><th style="width:110px;">Cost Rate ₹</th><th style="width:80px;">GST %</th><th class="text-right">Total ₹</th><th style="width:36px;"></th></tr></thead>
+    <tbody id="pbBody"><tr><td colspan="6" style="text-align:center;color:var(--text-muted);">Add items above to record a purchase bill.</td></tr></tbody>
+  </table>
+  <div style="margin-top:12px;text-align:right;">
+    <button class="btn btn-primary" onclick="savePurchaseBill()">Save Purchase Bill</button>
+  </div>
+</div>
+
+<div class="card" style="padding:0;">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Bill No</th><th>Date</th><th>Supplier</th><th>Mode</th><th class="text-right">Taxable ₹</th><th class="text-right">ITC GST ₹</th><th class="text-right">Total ₹</th></tr></thead>
+      <tbody>
+        {% for b in bills %}
+        <tr>
+          <td><strong>{{ b.bill_no }}</strong></td><td>{{ b.bill_date }}</td><td>{{ b.party_name }}</td><td>{{ b.payment_mode }}</td>
+          <td class="text-right">₹{{ "%.2f"|format(b.subtotal) }}</td><td class="text-right">₹{{ "%.2f"|format(b.tax_total) }}</td><td class="text-right"><strong>₹{{ "%.2f"|format(b.grand_total) }}</strong></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">No purchase bills recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% else %}
+<div class="card">
+  <div class="card-title">Add Expense</div>
+  <form method="post" class="form-grid" style="align-items:end;">
+    <input type="hidden" name="form_type" value="expense" />
+    <div class="col-2"><label class="field-label">Date</label><input type="date" name="expense_date" value="{{ today_str }}" required /></div>
+    <div class="col-2"><label class="field-label">Category</label><input type="text" name="category" placeholder="Rent, Electricity..." required /></div>
+    <div class="col-3"><label class="field-label">Description</label><input type="text" name="description" /></div>
+    <div class="col-2"><label class="field-label">Amount ₹</label><input type="number" step="0.01" name="amount" required /></div>
+    <div class="col-2"><label class="field-label">Mode</label><select name="payment_mode"><option>Cash</option><option>Bank / UPI</option></select></div>
+    <div class="col-1"><button class="btn btn-primary" type="submit" style="width:100%;">Add</button></div>
+  </form>
+</div>
+<div class="card" style="padding:0;">
+  <table>
+    <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Mode</th><th class="text-right">Amount ₹</th></tr></thead>
+    <tbody>
+      {% for e in expenses %}
+      <tr><td>{{ e.expense_date }}</td><td>{{ e.category }}</td><td>{{ e.description }}</td><td>{{ e.payment_mode }}</td><td class="text-right">₹{{ "%.2f"|format(e.amount) }}</td></tr>
+      {% else %}
+      <tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px;">No expenses recorded.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const PVARIANTS = {{ variants|tojson }};
+let pItems = [];
+function addPurchaseItem(id) {
+  const v = PVARIANTS.find(x => x.id === id);
+  if (!v) return;
+  pItems.push({ variant_id: v.id, name: `${v.style_name} (${v.item_code})`, qty: 1, cost_rate: v.cost_price, gst_rate: v.gst_rate });
+  renderPb();
+}
+function renderPb() {
+  const tb = document.getElementById("pbBody");
+  if (!tb) return;
+  if (!pItems.length) { tb.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">Add items above.</td></tr>`; return; }
+  tb.innerHTML = pItems.map((it, i) => {
+    const tot = (it.qty * it.cost_rate) * (1 + it.gst_rate / 100);
+    return `<tr>
+      <td>${it.name}</td>
+      <td><input type="number" min="1" value="${it.qty}" onchange="pItems[${i}].qty=parseFloat(this.value)||1;renderPb()"/></td>
+      <td><input type="number" step="0.01" value="${it.cost_rate}" onchange="pItems[${i}].cost_rate=parseFloat(this.value)||0;renderPb()"/></td>
+      <td><input type="number" step="0.1" value="${it.gst_rate}" onchange="pItems[${i}].gst_rate=parseFloat(this.value)||0;renderPb()"/></td>
+      <td class="text-right">₹${tot.toFixed(2)}</td>
+      <td><button class="btn btn-sm btn-danger" onclick="pItems.splice(${i},1);renderPb()">×</button></td>
+    </tr>`;
+  }).join("");
+}
+async function savePurchaseBill() {
+  if (!pItems.length) { showToast("Add at least one item"); return; }
+  const resp = await fetch("/api/purchases/save", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      party_id: document.getElementById("pbParty").value || null,
+      bill_no: document.getElementById("pbNo").value,
+      bill_date: document.getElementById("pbDate").value,
+      payment_mode: document.getElementById("pbMode").value,
+      items: pItems
+    })
+  });
+  const data = await resp.json();
+  if (data.ok) window.location.reload();
+}
+</script>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Sales & Billing — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Sales Invoices</h1>
+    <div class="page-sub">All retail and GST invoices</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a href="{{ url_for('export_csv', kind='invoices', period='daily') }}" class="btn">Daily CSV</a>
+    <a href="{{ url_for('export_csv', kind='invoices', period='monthly') }}" class="btn">Monthly CSV</a>
+    <a href="{{ url_for('export_csv', kind='invoices', period='all') }}" class="btn">All Invoices CSV</a>
+    <a href="{{ url_for('billing') }}" class="btn btn-primary">+ New POS Bill</a>
+  </div>
+</div>
+
+<div class="card" style="padding:0;">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Invoice No</th>
+          <th>Date</th>
+          <th>Customer</th>
+          <th>Payment Mode</th>
+          <th class="text-right">Taxable ₹</th>
+          <th class="text-right">GST ₹</th>
+          <th class="text-right">Grand Total ₹</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inv in invoices %}
+        <tr>
+          <td><strong>{{ inv.invoice_no }}</strong></td>
+          <td>{{ inv.invoice_date }}</td>
+          <td>{{ inv.party_name }}</td>
+          <td>{{ inv.payment_mode }}</td>
+          <td class="text-right">₹{{ "%.2f"|format(inv.subtotal) }}</td>
+          <td class="text-right">₹{{ "%.2f"|format(inv.tax_total) }}</td>
+          <td class="text-right"><strong>₹{{ "%.2f"|format(inv.grand_total) }}</strong></td>
+          <td><span class="badge {% if inv.status == 'Paid' %}badge-green{% else %}badge-amber{% endif %}">{{ inv.status }}</span></td>
+          <td class="text-right"><a href="{{ url_for('invoice_print', inv_id=inv.id) }}" class="btn btn-sm">Print</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:24px;">No sales invoices yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

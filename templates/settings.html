@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Settings — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Settings</h1>
+    <div class="page-sub">Store profile, GSTIN, barcode tag layout and numbering</div>
+  </div>
+  {% if saved %}<span class="badge badge-green">Settings saved</span>{% endif %}
+</div>
+
+<form method="post" class="card">
+  <div class="form-grid">
+    <div class="col-4"><label class="field-label">Store Name</label><input type="text" name="store_name" value="{{ settings.store_name }}" /></div>
+    <div class="col-4"><label class="field-label">Subtitle</label><input type="text" name="store_subtitle" value="{{ settings.store_subtitle }}" /></div>
+    <div class="col-4"><label class="field-label">Phone</label><input type="text" name="store_phone" value="{{ settings.store_phone }}" /></div>
+    <div class="col-6"><label class="field-label">Address</label><input type="text" name="store_address" value="{{ settings.store_address }}" /></div>
+    <div class="col-3"><label class="field-label">GSTIN</label><input type="text" name="store_gstin" value="{{ settings.store_gstin }}" /></div>
+    <div class="col-3"><label class="field-label">State</label><input type="text" name="store_state" value="{{ settings.store_state }}" /></div>
+    <div class="col-3"><label class="field-label">Invoice Prefix</label><input type="text" name="invoice_prefix" value="{{ settings.invoice_prefix }}" /></div>
+    <div class="col-3"><label class="field-label">Next Invoice #</label><input type="number" name="next_invoice_num" value="{{ settings.next_invoice_num }}" /></div>
+    <div class="col-3"><label class="field-label">Next Barcode #</label><input type="number" name="next_barcode_num" value="{{ settings.next_barcode_num }}" /></div>
+    <div class="col-3"><label class="field-label">Tag Printer</label><input type="text" name="tag_printer_name" value="{{ settings.tag_printer_name }}" /></div>
+    <div class="col-3"><label class="field-label">Tag Width (mm)</label><input type="number" name="tag_width_mm" value="{{ settings.tag_width_mm }}" /></div>
+    <div class="col-3"><label class="field-label">Tag Height (mm)</label><input type="number" name="tag_height_mm" value="{{ settings.tag_height_mm }}" /></div>
+    <div class="col-3"><label class="field-label">User Name</label><input type="text" name="user_name" value="{{ settings.user_name }}" /></div>
+    <div class="col-3"><label class="field-label">User Role</label><input type="text" name="user_role" value="{{ settings.user_role }}" /></div>
+    <div class="col-12"><button type="submit" class="btn btn-primary">Save Settings</button></div>
+  </div>
+</form>
+
+<div class="card" style="margin-top:16px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+    <div>
+      <div class="card-title">SQLite Database &amp; Backup</div>
+      <div class="card-sub">Connected to <code>{{ db_path }}</code> ({{ db_size_kb }} KB · WAL Mode)</div>
+    </div>
+    <a href="{{ url_for('api_db_backup') }}" class="btn btn-primary">Download SQLite Backup (.db)</a>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:8px;">
+    {% for t in table_counts %}
+    <div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;display:flex;justify-content:space-between;font-size:12px;">
+      <span style="color:var(--text-muted);">{{ t.name }}</span>
+      <strong>{{ t.count }}</strong>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

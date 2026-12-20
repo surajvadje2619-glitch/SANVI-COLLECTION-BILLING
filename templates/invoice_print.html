@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Invoice {{ inv.invoice_no }} — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header no-print">
+  <div>
+    <h1 class="page-title">Tax Invoice {{ inv.invoice_no }}</h1>
+    <div class="page-sub">{{ inv.invoice_date }} · {{ inv.party_name }}</div>
+  </div>
+  <div style="display:flex;gap:8px;">
+    <a href="{{ url_for('billing') }}" class="btn">← Billing Counter</a>
+    <button class="btn btn-primary" onclick="window.print()">Print Invoice</button>
+  </div>
+</div>
+
+<div class="card" style="max-width:780px;margin:0 auto;">
+  <div style="display:flex;justify-content:space-between;border-bottom:2px solid #0f172a;padding-bottom:12px;margin-bottom:14px;">
+    <div>
+      <div style="font-size:20px;font-weight:800;">{{ settings.store_name }}</div>
+      <div style="font-size:12px;color:var(--text-muted);">{{ settings.store_address }}</div>
+      <div style="font-size:12px;">Phone: {{ settings.store_phone }} | GSTIN: <strong>{{ settings.store_gstin }}</strong></div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:15px;font-weight:700;">TAX INVOICE</div>
+      <div>No: <strong>{{ inv.invoice_no }}</strong></div>
+      <div>Date: {{ inv.invoice_date }}</div>
+      <div>Mode: {{ inv.payment_mode }}</div>
+    </div>
+  </div>
+
+  <div style="margin-bottom:14px;font-size:12.5px;">
+    <strong>Billed To:</strong> {{ inv.party_name }}
+    {% if party and party.phone %} · {{ party.phone }}{% endif %}
+    {% if party and party.gstin %} · GSTIN: {{ party.gstin }}{% endif %}
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Item Description</th>
+        <th>HSN</th>
+        <th class="text-right">Qty</th>
+        <th class="text-right">MRP ₹</th>
+        <th class="text-right">Rate ₹</th>
+        <th class="text-right">GST %</th>
+        <th class="text-right">Amount ₹</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for it in items %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td><strong>{{ it.item_name }}</strong><br><span style="font-size:11px;color:var(--text-muted);">{{ it.item_code }}</span></td>
+        <td>{{ it.hsn_code or '—' }}</td>
+        <td class="text-right">{{ "%.0f"|format(it.qty) }}</td>
+        <td class="text-right">{{ "%.0f"|format(it.mrp) }}</td>
+        <td class="text-right">{{ "%.2f"|format(it.rate) }}</td>
+        <td class="text-right">{{ "%.0f"|format(it.gst_rate) }}%</td>
+        <td class="text-right"><strong>₹{{ "%.2f"|format(it.total) }}</strong></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+    <div style="width:260px;font-size:13px;">
+      <div style="display:flex;justify-content:space-between;padding:3px 0;"><span>Taxable Value:</span><span>₹{{ "%.2f"|format(inv.subtotal) }}</span></div>
+      <div style="display:flex;justify-content:space-between;padding:3px 0;"><span>CGST:</span><span>₹{{ "%.2f"|format(inv.cgst_total) }}</span></div>
+      <div style="display:flex;justify-content:space-between;padding:3px 0;"><span>SGST:</span><span>₹{{ "%.2f"|format(inv.sgst_total) }}</span></div>
+      <div style="display:flex;justify-content:space-between;padding:8px 0 0;margin-top:6px;border-top:2px solid #0f172a;font-size:16px;font-weight:800;">
+        <span>Grand Total:</span><span>₹{{ "%.2f"|format(inv.grand_total) }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-top:28px;border-top:1px dashed var(--border);padding-top:10px;display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-muted);">
+    <span>Thank you for shopping at {{ settings.store_name }}!</span>
+    <span>Authorised Signatory</span>
+  </div>
+</div>
+{% endblock %}

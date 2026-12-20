@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Sanvi Collection — Inventory Management{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}" />
+  {% block head %}{% endblock %}
+</head>
+<body>
+<div class="app-shell">
+  <aside id="sidebar" class="sidebar no-print">
+    <div class="sidebar-brand">
+      <div class="brand-logo">S</div>
+      <div class="brand-text">
+        <div class="brand-title">{{ settings.store_name|title }}</div>
+        <div class="brand-sub">{{ settings.store_subtitle }}</div>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <a href="{{ url_for('dashboard') }}" class="nav-item {% if endpoint == 'dashboard' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span class="nav-label">Dashboard</span>
+      </a>
+      <a href="{{ url_for('billing') }}" class="nav-item {% if endpoint == 'billing' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 10h12M6 14h6"/></svg>
+        <span class="nav-label">Billing Counter</span>
+      </a>
+      <a href="{{ url_for('day_end') }}" class="nav-item {% if endpoint == 'day_end' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        <span class="nav-label">Day-end Closing</span>
+      </a>
+      <a href="{{ url_for('products') }}" class="nav-item {% if endpoint == 'products' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+        <span class="nav-label">Products</span>
+      </a>
+      <a href="{{ url_for('styles') }}" class="nav-item {% if endpoint in ('styles', 'style_edit') %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+        <span class="nav-label">Styles</span>
+      </a>
+      <a href="{{ url_for('barcode_tags') }}" class="nav-item {% if endpoint == 'barcode_tags' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14"/></svg>
+        <span class="nav-label">Barcode Tags</span>
+      </a>
+      <a href="{{ url_for('phone_scanner') }}" class="nav-item {% if endpoint == 'phone_scanner' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4M9 8h6M9 12h6"/></svg>
+        <span class="nav-label">Phone Scanner</span>
+      </a>
+
+      <div class="nav-item {% if endpoint == 'stock' %}active{% endif %}" onclick="toggleSubmenu('sub-stock')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM3 9h18M9 21V9"/></svg>
+        <span class="nav-label">Stock</span>
+        <span class="nav-caret">▾</span>
+      </div>
+      <div id="sub-stock" class="submenu {% if endpoint == 'stock' %}open{% endif %}">
+        <a href="{{ url_for('stock', tab='register') }}">Stock Register</a>
+        <a href="{{ url_for('stock', tab='ledger') }}">Stock Ledger</a>
+        <a href="{{ url_for('stock', tab='low') }}">Low Stock ({{ low_stock_count }})</a>
+      </div>
+
+      <div class="nav-item {% if endpoint in ('sales', 'invoice_print') %}active{% endif %}" onclick="toggleSubmenu('sub-sales')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
+        <span class="nav-label">Sales &amp; Billing</span>
+        <span class="nav-caret">▾</span>
+      </div>
+      <div id="sub-sales" class="submenu {% if endpoint in ('sales', 'invoice_print') %}open{% endif %}">
+        <a href="{{ url_for('sales') }}">Sales Invoices</a>
+        <a href="{{ url_for('billing') }}">New POS Bill</a>
+      </div>
+
+      <div class="nav-item {% if endpoint == 'purchases' %}active{% endif %}" onclick="toggleSubmenu('sub-purch')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/></svg>
+        <span class="nav-label">Purchases &amp; Expen...</span>
+        <span class="nav-caret">▾</span>
+      </div>
+      <div id="sub-purch" class="submenu {% if endpoint == 'purchases' %}open{% endif %}">
+        <a href="{{ url_for('purchases', tab='bills') }}">Purchase Bills</a>
+        <a href="{{ url_for('purchases', tab='expenses') }}">Expenses</a>
+      </div>
+
+      <a href="{{ url_for('parties') }}" class="nav-item {% if endpoint == 'parties' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span class="nav-label">Parties</span>
+      </a>
+
+      <a href="{{ url_for('accounts') }}" class="nav-item {% if endpoint == 'accounts' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg>
+        <span class="nav-label">Accounts</span>
+      </a>
+
+      <div class="nav-item {% if endpoint == 'gst' %}active{% endif %}" onclick="toggleSubmenu('sub-gst')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+        <span class="nav-label">GST</span>
+        <span class="nav-caret">▾</span>
+      </div>
+      <div id="sub-gst" class="submenu {% if endpoint == 'gst' %}open{% endif %}">
+        <a href="{{ url_for('gst', tab='transactions') }}">GST Transactions</a>
+        <a href="{{ url_for('gst', tab='gstr1') }}">GSTR-1</a>
+        <a href="{{ url_for('gst', tab='itc') }}">Purchase Input Tax</a>
+        <a href="{{ url_for('gst', tab='gstr3b') }}">GSTR-3B</a>
+        <a href="{{ url_for('gst', tab='gstr9') }}">GSTR-9</a>
+      </div>
+
+      <a href="{{ url_for('masters') }}" class="nav-item {% if endpoint == 'masters' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span class="nav-label">Masters</span>
+      </a>
+
+      <a href="{{ url_for('reports') }}" class="nav-item {% if endpoint == 'reports' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+        <span class="nav-label">Reports</span>
+      </a>
+
+      <a href="{{ url_for('settings') }}" class="nav-item {% if endpoint == 'settings' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="nav-label">Settings</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <button class="collapse-btn" onclick="toggleSidebar()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+        <span class="collapse-text">Collapse</span>
+      </button>
+    </div>
+  </aside>
+
+  <div id="mobileNavBackdrop" class="mobile-nav-backdrop no-print" onclick="toggleMobileSidebar(false)"></div>
+  <div class="main-wrap">
+    <header class="topbar no-print">
+      <button type="button" class="mobile-menu-btn" aria-label="Open menu" onclick="toggleMobileSidebar()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <div class="topbar-spacer" style="width: 120px;"></div>
+      <div class="search-trigger" onclick="openSearchModal()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Search products, customers, bills...</span>
+        <span class="search-kbd">Ctrl+K</span>
+      </div>
+      <div class="topbar-right">
+        <a href="{{ url_for('stock', tab='low') }}" class="icon-btn" title="Low stock alerts">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          {% if low_stock_count > 0 %}<span class="badge-dot"></span>{% endif %}
+        </a>
+        <div class="user-pill">
+          <div class="avatar">{{ settings.user_name[:1]|upper }}</div>
+          <div class="user-pill-text">
+            <div class="user-name">{{ settings.user_name }}</div>
+            <div class="user-role">{{ settings.user_role }}</div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-content">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="app-footer no-print">
+      {{ settings.store_name|title }} · product-wise stock register · sales, purchase, accounting &amp; GST
+    </footer>
+  </div>
+</div>
+
+<!-- Global Search Modal -->
+<div id="searchModal" class="modal-backdrop no-print" onclick="if(event.target===this) closeSearchModal()">
+  <div class="modal-box">
+    <div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="globalSearchInput" type="text" placeholder="Search products, barcodes, styles, parties, bills..." style="border:none;box-shadow:none;padding:4px;" oninput="runGlobalSearch(this.value)" />
+      <button class="btn btn-sm" onclick="closeSearchModal()">Esc</button>
+    </div>
+    <div id="globalSearchResults" style="max-height:360px;overflow-y:auto;"></div>
+  </div>
+</div>
+
+<div id="appToast" class="toast"></div>
+<script src="{{ url_for('static', filename='js/barcode.js') }}"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script>
+function toggleMobileSidebar(forceState) {
+  const sb = document.getElementById("sidebar");
+  const bd = document.getElementById("mobileNavBackdrop");
+  const open = typeof forceState === "boolean" ? forceState : !sb.classList.contains("mobile-open");
+  sb.classList.toggle("mobile-open", open);
+  bd.classList.toggle("open", open);
+}
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

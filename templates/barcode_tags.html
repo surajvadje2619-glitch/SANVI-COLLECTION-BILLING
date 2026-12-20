@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+{% block title %}Barcode Tags — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header no-print">
+  <div>
+    <h1 class="page-title">Barcode Tags</h1>
+    <div class="page-sub">Queue items, edit label text &amp; product details, and print {{ settings.tag_width_mm }} × {{ settings.tag_height_mm }} mm retail barcode labels</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <select id="addTagVariant" style="width:240px;" onchange="if(this.value){tagAction('add',{variant_id:parseInt(this.value)});this.value='';}">
+      <option value="">+ Add item to print queue...</option>
+      {% for v in all_variants %}
+      <option value="{{ v.id }}">{{ v.style_name }} ({{ v.size }} {{ v.colour }}) — {{ v.barcode }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn" onclick="tagAction('one_per_stock')">One per piece in stock</button>
+    <button class="btn" onclick="tagAction('one_each')">1 each</button>
+    <button class="btn" onclick="tagAction('clear')">Clear</button>
+    <button class="btn btn-primary" onclick="printAndLogTags()">Print Tags</button>
+  </div>
+</div>
+
+<div class="card no-print">
+  <div class="card-title">Tags to print</div>
+  <div class="card-sub">{{ queue|length }} item(s), {{ queue|sum(attribute='qty') }} tag(s) — click <strong>Edit Label</strong> on any row to customize the label or add product details.</div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Size</th>
+          <th>Colour</th>
+          <th>Barcode</th>
+          <th>On the tag</th>
+          <th>In stock</th>
+          <th style="width:90px;">Tags</th>
+          <th style="width:140px;">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for q in queue %}
+        <tr>
+          <td>
+            <strong>{{ q.label_title }}</strong>
+            {% if q.is_edited %}<span class="badge" style="margin-left:6px;background:#dbeafe;color:#1d4ed8;">Edited</span>{% endif %}
+            <br><span style="font-size:11px;color:var(--text-muted);">{{ q.style_code }} · {{ q.item_code }}</span>
+          </td>
+          <td>{{ q.label_size or '—' }}</td>
+          <td>{{ q.label_colour or '—' }}</td>
+          <td><code>{{ q.label_barcode }}</code></td>
+          <td>
+            <div>MRP ₹{{ "%.0f"|format(q.label_mrp) }}</div>
+            {% if q.show_details and q.label_details %}
+            <div style="font-size:11px;color:var(--text-muted);">{{ q.label_details }}</div>
+            {% endif %}
+          </td>
+          <td>{{ "%.0f"|format(q.stock_qty) }} {{ q.unit }}</td>
+          <td><input type="number" min="1" value="{{ q.qty }}" onchange="tagAction('update_qty',{queue_id:{{ q.queue_id }},qty:parseInt(this.value)||1})" /></td>
+          <td>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-sm" onclick="openLabelEditor({{ q.queue_id }})">Edit Label</button>
+              <button class="btn btn-sm" onclick="tagAction('remove',{queue_id:{{ q.queue_id }}})">×</button>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:24px;">No tags queued. Add an item above or click "Print tags" from a Style.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title no-print">Preview</div>
+  <div class="card-sub no-print">{{ settings.tag_width_mm }} × {{ settings.tag_height_mm }} mm — the tags as they will print. Click any tag to edit its label.</div>
+
+  <div class="tag-preview-grid">
+    {% for q in queue %}
+      {% for n in range(q.qty) %}
+      <div class="barcode-tag {% if n > 0 %}print-only-tag{% endif %}"
+           style="width:{{ settings.tag_width_mm }}mm;height:{{ settings.tag_height_mm }}mm;cursor:pointer;"
+           title="Click to edit label"
+           onclick="openLabelEditor({{ q.queue_id }})">
+        {% if q.show_store %}<div class="tag-store">{{ settings.store_name }}</div>{% endif %}
+        <div class="tag-meta">
+          <span>{{ q.label_title[:24] }}</span>
+          {% if q.label_size %}<span>Size {{ q.label_size }}</span>{% endif %}
+        </div>
+        {% if q.label_colour %}<div class="tag-colour">{{ q.label_colour }}</div>{% endif %}
+        {% if q.show_details and q.label_details %}<div class="tag-details">{{ q.label_details }}</div>{% endif %}
+        <div class="tag-bars">
+          <svg data-barcode="{{ q.label_barcode }}"></svg>
+          <div class="tag-num">{{ q.label_barcode }}</div>
+        </div>
+        <div class="tag-mrp">MRP ₹{{ "%.0f"|format(q.label_mrp) }}{% if q.show_tax_note %} <small>(incl. of all taxes)</small>{% endif %}</div>
+      </div>
+      {% endfor %}
+    {% endfor %}
+  </div>
+  <div class="field-hint no-print" style="margin-top:10px;">
+    Prints straight to <strong>{{ settings.tag_printer_name }}</strong>. Change tag dimensions in Settings.
+  </div>
+</div>
+
+<!-- Edit Label Modal -->
+<div class="modal-backdrop no-print" id="labelEditModal" onclick="if(event.target===this) closeLabelEditor();">
+  <div class="modal-box" style="max-width:640px;">
+    <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div style="font-size:16px;font-weight:700;">Edit Barcode Label</div>
+        <div style="font-size:12px;color:var(--text-muted);" id="editModalSubtitle">Customize label text and product details</div>
+      </div>
+      <button class="btn btn-sm" onclick="closeLabelEditor()">×</button>
+    </div>
+
+    <div style="padding:18px 20px;max-height:75vh;overflow-y:auto;">
+      <!-- Live Preview -->
+      <div style="background:#e2e8f0;padding:12px;border-radius:8px;display:flex;justify-content:center;margin-bottom:16px;">
+        <div class="barcode-tag" id="modalTagPreview" style="width:{{ settings.tag_width_mm }}mm;height:{{ settings.tag_height_mm }}mm;">
+          <div class="tag-store" id="prevStore">{{ settings.store_name }}</div>
+          <div class="tag-meta">
+            <span id="prevTitle"></span>
+            <span id="prevSize"></span>
+          </div>
+          <div class="tag-colour" id="prevColour"></div>
+          <div class="tag-details" id="prevDetails"></div>
+          <div class="tag-bars">
+            <svg id="prevBarcodeSvg"></svg>
+            <div class="tag-num" id="prevBarcodeNum"></div>
+          </div>
+          <div class="tag-mrp" id="prevMrp"></div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div>
+          <label class="field-label">Product / Label Title</label>
+          <input type="text" id="editLabelTitle" oninput="updateLivePreview()" placeholder="e.g. Cotton Kurti" />
+        </div>
+        <div>
+          <label class="field-label">MRP (₹)</label>
+          <input type="number" step="0.01" id="editLabelMrp" oninput="updateLivePreview()" />
+        </div>
+        <div>
+          <label class="field-label">Size</label>
+          <input type="text" id="editLabelSize" oninput="updateLivePreview()" placeholder="e.g. M, L, Free Size" />
+        </div>
+        <div>
+          <label class="field-label">Colour</label>
+          <input type="text" id="editLabelColour" oninput="updateLivePreview()" placeholder="e.g. Black, Red" />
+        </div>
+        <div style="grid-column:span 2;">
+          <label class="field-label">Barcode</label>
+          <input type="text" id="editLabelBarcode" oninput="updateLivePreview()" />
+        </div>
+        <div style="grid-column:span 2;">
+          <label class="field-label">Product Details on Label</label>
+          <input type="text" id="editLabelDetails" oninput="updateLivePreview()" placeholder="e.g. Brand · Category · 100% Cotton" />
+          <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;" id="detailChips"></div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+          <input type="checkbox" id="editShowStore" onchange="updateLivePreview()" /> Show store name
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+          <input type="checkbox" id="editShowDetails" onchange="updateLivePreview()" /> Show product details
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+          <input type="checkbox" id="editShowTaxNote" onchange="updateLivePreview()" /> Show "(incl. of all taxes)"
+        </label>
+      </div>
+    </div>
+
+    <div style="padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:#f8fafc;">
+      <button class="btn" onclick="resetLabelToDefault()">Reset to Default</button>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" onclick="closeLabelEditor()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveLabelEdits()">Save Label</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const QUEUE_DATA = {{ queue|tojson }};
+let activeQueueItem = null;
+
+async function tagAction(action, extra = {}) {
+  const resp = await fetch("/api/barcode-tags/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, ...extra })
+  });
+  const data = await resp.json();
+  if (data.ok) window.location.reload();
+}
+
+function openLabelEditor(queueId) {
+  const item = QUEUE_DATA.find((q) => q.queue_id === queueId);
+  if (!item) return;
+  activeQueueItem = item;
+
+  document.getElementById("editModalSubtitle").textContent =
+    `${item.style_name} (${item.style_code} · ${item.item_code})`;
+  document.getElementById("editLabelTitle").value = item.label_title || "";
+  document.getElementById("editLabelSize").value = item.label_size || "";
+  document.getElementById("editLabelColour").value = item.label_colour || "";
+  document.getElementById("editLabelMrp").value = item.label_mrp ?? 0;
+  document.getElementById("editLabelBarcode").value = item.label_barcode || "";
+  document.getElementById("editLabelDetails").value = item.label_details || "";
+  document.getElementById("editShowStore").checked = !!item.show_store;
+  document.getElementById("editShowDetails").checked = !!item.show_details;
+  document.getElementById("editShowTaxNote").checked = !!item.show_tax_note;
+
+  // Build quick-add product detail chips from the product's DB fields
+  const chipsEl = document.getElementById("detailChips");
+  const candidates = [
+    { label: "Brand", val: item.brand },
+    { label: "Category", val: item.category },
+    { label: "Style Code", val: item.style_code },
+    { label: "Item Code", val: item.item_code },
+    { label: "HSN", val: item.hsn_code ? `HSN ${item.hsn_code}` : "" },
+    { label: "Retail", val: item.retail_price ? `Sale ₹${Math.round(item.retail_price)}` : "" },
+    { label: "Unit", val: item.unit },
+    { label: "Remarks", val: item.remarks }
+  ].filter((c) => c.val && String(c.val).trim() !== "");
+
+  chipsEl.innerHTML = `<span style="font-size:11px;color:var(--text-muted);">Quick add:</span>` +
+    candidates.map((c) =>
+      `<button type="button" class="tag-chip" onclick="appendProductDetail('${String(c.val).replace(/'/g, "\\'")}')">+ ${c.label}: ${c.val}</button>`
+    ).join("");
+
+  updateLivePreview();
+  document.getElementById("labelEditModal").classList.add("open");
+}
+
+function closeLabelEditor() {
+  document.getElementById("labelEditModal").classList.remove("open");
+  activeQueueItem = null;
+}
+
+function appendProductDetail(val) {
+  const input = document.getElementById("editLabelDetails");
+  const current = input.value.trim();
+  if (!current) {
+    input.value = val;
+  } else if (!current.includes(val)) {
+    input.value = `${current} · ${val}`;
+  }
+  document.getElementById("editShowDetails").checked = true;
+  updateLivePreview();
+}
+
+function updateLivePreview() {
+  const title = document.getElementById("editLabelTitle").value.trim();
+  const size = document.getElementById("editLabelSize").value.trim();
+  const colour = document.getElementById("editLabelColour").value.trim();
+  const mrp = parseFloat(document.getElementById("editLabelMrp").value || "0");
+  const barcode = document.getElementById("editLabelBarcode").value.trim();
+  const details = document.getElementById("editLabelDetails").value.trim();
+  const showStore = document.getElementById("editShowStore").checked;
+  const showDetails = document.getElementById("editShowDetails").checked;
+  const showTaxNote = document.getElementById("editShowTaxNote").checked;
+
+  document.getElementById("prevStore").style.display = showStore ? "block" : "none";
+  document.getElementById("prevTitle").textContent = title.slice(0, 24);
+  document.getElementById("prevSize").textContent = size ? `Size ${size}` : "";
+
+  const prevColour = document.getElementById("prevColour");
+  prevColour.textContent = colour;
+  prevColour.style.display = colour ? "block" : "none";
+
+  const prevDetails = document.getElementById("prevDetails");
+  prevDetails.textContent = details;
+  prevDetails.style.display = (showDetails && details) ? "block" : "none";
+
+  document.getElementById("prevBarcodeNum").textContent = barcode;
+  if (window.SanviBarcode && barcode) {
+    window.SanviBarcode.render(document.getElementById("prevBarcodeSvg"), barcode);
+  } else {
+    document.getElementById("prevBarcodeSvg").innerHTML = "";
+  }
+
+  document.getElementById("prevMrp").innerHTML =
+    `MRP ₹${Math.round(mrp)}` + (showTaxNote ? ` <small>(incl. of all taxes)</small>` : "");
+}
+
+async function saveLabelEdits() {
+  if (!activeQueueItem) return;
+  await tagAction("update_label", {
+    queue_id: activeQueueItem.queue_id,
+    custom_title: document.getElementById("editLabelTitle").value,
+    custom_size: document.getElementById("editLabelSize").value,
+    custom_colour: document.getElementById("editLabelColour").value,
+    custom_mrp: document.getElementById("editLabelMrp").value,
+    custom_barcode: document.getElementById("editLabelBarcode").value,
+    custom_details: document.getElementById("editLabelDetails").value,
+    show_store: document.getElementById("editShowStore").checked,
+    show_details: document.getElementById("editShowDetails").checked,
+    show_tax_note: document.getElementById("editShowTaxNote").checked
+  });
+}
+
+async function resetLabelToDefault() {
+  if (!activeQueueItem) return;
+  await tagAction("reset_label", { queue_id: activeQueueItem.queue_id });
+}
+
+function printAndLogTags() {
+  fetch("/api/barcode-tags/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "log_print" })
+  }).catch(() => {});
+  window.print();
+}
+</script>
+{% endblock %}

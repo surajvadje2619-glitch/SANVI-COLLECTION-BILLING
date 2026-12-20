@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+{% block title %}Billing Counter — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Billing Counter (POS)</h1>
+    <div class="page-sub">Scan barcode or search item to create a GST retail invoice</div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <span class="badge badge-blue">Next Invoice: {{ next_inv }}</span>
+    <a href="{{ url_for('sales') }}" class="btn">All Invoices</a>
+  </div>
+</div>
+
+<div class="split-grid-wide">
+  <div class="card">
+    <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+      <input id="posScanInput" type="text" style="flex:1;min-width:220px;" placeholder="Scan barcode (e.g. 100005) or type item name / code and press Enter..." autofocus />
+      <button type="button" class="btn" onclick="openPhoneScanModal()">📱 Phone / Camera Scan</button>
+      <select id="posQuickSelect" style="max-width:240px;" onchange="if(this.value){addVariantById(parseInt(this.value)); this.value='';}">
+        <option value="">+ Pick from list...</option>
+        {% for v in variants %}
+        <option value="{{ v.id }}">{{ v.style_name }} ({{ v.size }} {{ v.colour }}) — ₹{{ v.retail_price }} [{{ "%.0f"|format(v.stock_qty) }}]</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th style="width:75px;">Qty</th>
+            <th style="width:95px;">Rate ₹</th>
+            <th style="width:85px;">Disc ₹</th>
+            <th class="text-right">GST %</th>
+            <th class="text-right">Total ₹</th>
+            <th style="width:36px;"></th>
+          </tr>
+        </thead>
+        <tbody id="cartBody">
+          <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:28px;">Scan a barcode or pick an item to start billing.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Invoice Summary</div>
+    <div class="card-sub">Customer &amp; payment details</div>
+
+    <div style="margin-bottom:10px;">
+      <label class="field-label">Customer</label>
+      <select id="posParty">
+        {% for p in parties %}
+        <option value="{{ p.id }}">{{ p.name }}{% if p.phone %} ({{ p.phone }}){% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div style="margin-bottom:10px;">
+      <label class="field-label">Invoice Date</label>
+      <input id="posDate" type="date" value="{{ today_str }}" />
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <label class="field-label">Payment Mode</label>
+      <select id="posMode">
+        <option value="Cash">Cash</option>
+        <option value="UPI">UPI</option>
+        <option value="Card">Card</option>
+        <option value="Credit">Credit (Udhar)</option>
+      </select>
+    </div>
+
+    <div style="border-top:1px solid var(--border);padding-top:10px;margin-bottom:14px;font-size:13px;">
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+        <span style="color:var(--text-muted);">Taxable Value</span><span id="sumTaxable">₹0.00</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+        <span style="color:var(--text-muted);">GST (CGST + SGST)</span><span id="sumGst">₹0.00</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:17px;font-weight:700;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">
+        <span>Grand Total</span><span id="sumGrand">₹0.00</span>
+      </div>
+    </div>
+
+    <button class="btn btn-primary" style="width:100%;padding:10px;font-size:14px;" onclick="checkoutPOS()">Save &amp; Print Invoice</button>
+  </div>
+</div>
+
+<!-- Phone / Camera Scan Modal -->
+<div class="modal-backdrop" id="phoneScanModal" onclick="if(event.target===this) closePhoneScanModal();">
+  <div class="modal-box" style="max-width:520px;">
+    <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+      <div style="font-size:16px;font-weight:700;">📱 Phone / Camera Barcode Scan</div>
+      <button class="btn btn-sm" onclick="closePhoneScanModal()">×</button>
+    </div>
+    <div style="padding:18px;">
+      <div style="padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;margin-bottom:14px;">
+        <div style="font-size:13px;font-weight:600;margin-bottom:4px;">Option 1: Scan from your Phone (same Wi-Fi)</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">
+          Phone browser mein yeh link open karein — jo bhi barcode phone se scan hoga, woh seedha is cart mein add ho jayega:
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" readonly value="{{ scan_url }}" style="font-weight:600;" onclick="this.select()" />
+          <button class="btn" onclick="navigator.clipboard.writeText('{{ scan_url }}');showToast('Phone link copied!');">Copy</button>
+        </div>
+        <div style="font-size:11px;color:#16a34a;margin-top:6px;">● Listening for phone scans automatically...</div>
+      </div>
+
+      <div>
+        <div style="font-size:13px;font-weight:600;margin-bottom:8px;">Option 2: Scan directly with this device's camera</div>
+        <label class="btn btn-primary" style="cursor:pointer;width:100%;justify-content:center;">
+          📷 Snap Barcode Photo
+          <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="posPhotoScan(this)" />
+        </label>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/scanner.js') }}"></script>
+<script>
+const VARIANTS = {{ variants|tojson }};
+let cart = [];
+
+function addVariant(v) {
+  const existing = cart.find(c => c.variant_id === v.id);
+  if (existing) {
+    existing.qty += 1;
+  } else {
+    cart.push({
+      variant_id: v.id,
+      item_code: v.item_code,
+      name: v.style_name + (v.size || v.colour ? ` (${[v.size, v.colour].filter(Boolean).join(" / ")})` : ""),
+      qty: 1,
+      rate: v.retail_price || v.mrp,
+      discount: 0,
+      gst_rate: v.effective_gst,
+      incl_gst: !!v.prices_include_gst
+    });
+  }
+  renderCart();
+}
+
+function addVariantById(id) {
+  const v = VARIANTS.find(x => x.id === id);
+  if (v) addVariant(v);
+}
+
+document.getElementById("posScanInput").addEventListener("keydown", function(e) {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const q = this.value.trim().toLowerCase();
+    if (!q) return;
+    const exact = VARIANTS.find(v => v.barcode.toLowerCase() === q || v.item_code.toLowerCase() === q);
+    const match = exact || VARIANTS.find(v => v.style_name.toLowerCase().includes(q) || v.item_code.toLowerCase().includes(q));
+    if (match) {
+      addVariant(match);
+      this.value = "";
+    } else {
+      showToast("Item not found: " + this.value);
+    }
+  }
+});
+
+function renderCart() {
+  const tbody = document.getElementById("cartBody");
+  if (!cart.length) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:28px;">Scan a barcode or pick an item to start billing.</td></tr>`;
+    document.getElementById("sumTaxable").textContent = "₹0.00";
+    document.getElementById("sumGst").textContent = "₹0.00";
+    document.getElementById("sumGrand").textContent = "₹0.00";
+    return;
+  }
+  let sumTaxable = 0, sumGst = 0, sumGrand = 0;
+  tbody.innerHTML = cart.map((c, i) => {
+    const gross = Math.max(0, c.qty * c.rate - c.discount);
+    let taxable = gross, tax = 0, total = gross;
+    if (c.incl_gst && c.gst_rate > 0) {
+      taxable = gross / (1 + c.gst_rate / 100);
+      tax = gross - taxable;
+    } else if (c.gst_rate > 0) {
+      tax = gross * (c.gst_rate / 100);
+      total = gross + tax;
+    }
+    sumTaxable += taxable; sumGst += tax; sumGrand += total;
+    return `<tr>
+      <td><strong>${c.name}</strong><br><span style="font-size:11px;color:var(--text-muted);">${c.item_code}</span></td>
+      <td><input type="number" min="1" value="${c.qty}" onchange="cart[${i}].qty=parseFloat(this.value)||1;renderCart()" /></td>
+      <td><input type="number" min="0" step="0.01" value="${c.rate}" onchange="cart[${i}].rate=parseFloat(this.value)||0;renderCart()" /></td>
+      <td><input type="number" min="0" step="0.01" value="${c.discount}" onchange="cart[${i}].discount=parseFloat(this.value)||0;renderCart()" /></td>
+      <td class="text-right">${c.gst_rate}%</td>
+      <td class="text-right"><strong>₹${total.toFixed(2)}</strong></td>
+      <td><button class="btn btn-sm btn-danger" onclick="cart.splice(${i},1);renderCart()">×</button></td>
+    </tr>`;
+  }).join("");
+  document.getElementById("sumTaxable").textContent = "₹" + sumTaxable.toFixed(2);
+  document.getElementById("sumGst").textContent = "₹" + sumGst.toFixed(2);
+  document.getElementById("sumGrand").textContent = "₹" + sumGrand.toFixed(2);
+}
+
+async function checkoutPOS() {
+  if (!cart.length) { showToast("Add at least one item"); return; }
+  const resp = await fetch("/api/billing/checkout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      party_id: document.getElementById("posParty").value || null,
+      invoice_date: document.getElementById("posDate").value,
+      payment_mode: document.getElementById("posMode").value,
+      items: cart
+    })
+  });
+  const data = await resp.json();
+  if (data.ok) {
+    window.location.href = `/sales/${data.invoice_id}/print`;
+  } else {
+    showToast(data.error || "Failed to save invoice");
+  }
+}
+
+function openPhoneScanModal() {
+  document.getElementById("phoneScanModal").classList.add("open");
+}
+
+function closePhoneScanModal() {
+  document.getElementById("phoneScanModal").classList.remove("open");
+}
+
+async function posPhotoScan(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const code = await window.SanviScanner.decodeImageFile(file);
+  input.value = "";
+  if (!code) {
+    showToast("Barcode detect nahi hua — clear photo lein.");
+    return;
+  }
+  addByBarcodeString(code, "Camera");
+  closePhoneScanModal();
+}
+
+function addByBarcodeString(code, sourceLabel) {
+  const q = (code || "").trim().toLowerCase();
+  if (!q) return;
+  const match = VARIANTS.find(v => v.barcode.toLowerCase() === q || v.item_code.toLowerCase() === q);
+  if (match) {
+    addVariant(match);
+    showToast(`${sourceLabel}: Added ${match.style_name} (${match.barcode})`);
+  } else {
+    showToast(`${sourceLabel}: Item not found (${code})`);
+  }
+}
+
+// Poll for barcodes scanned from Phone Scanner (/scan)
+setInterval(async () => {
+  try {
+    const resp = await fetch("/api/scan-queue/pull");
+    const data = await resp.json();
+    if (data.ok && data.barcodes && data.barcodes.length) {
+      data.barcodes.forEach((b) => addByBarcodeString(b, "Phone"));
+    }
+  } catch (e) {
+    // Ignore transient network errors
+  }
+}, 1500);
+</script>
+{% endblock %}

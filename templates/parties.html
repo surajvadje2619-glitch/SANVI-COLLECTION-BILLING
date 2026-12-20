@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Parties — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Parties (Customers &amp; Suppliers)</h1>
+    <div class="page-sub">Manage party contacts, GSTINs, receivables and payables</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">Add Party</div>
+  <form method="post" class="form-grid" style="align-items:end;">
+    <div class="col-3"><label class="field-label">Party Name *</label><input type="text" name="name" required /></div>
+    <div class="col-2"><label class="field-label">Type</label><select name="party_type"><option>Customer</option><option>Supplier</option><option>Both</option></select></div>
+    <div class="col-2"><label class="field-label">Phone</label><input type="text" name="phone" /></div>
+    <div class="col-2"><label class="field-label">GSTIN</label><input type="text" name="gstin" /></div>
+    <div class="col-2"><label class="field-label">Opening Bal ₹</label><input type="number" step="0.01" name="opening_balance" value="0" /></div>
+    <div class="col-1"><button class="btn btn-primary" type="submit" style="width:100%;">Save</button></div>
+  </form>
+</div>
+
+<div class="card" style="padding:0;">
+  <table>
+    <thead><tr><th>Name</th><th>Type</th><th>Phone</th><th>GSTIN</th><th>Address</th><th class="text-right">Balance ₹</th></tr></thead>
+    <tbody>
+      {% for p in parties %}
+      <tr>
+        <td><strong>{{ p.name }}</strong></td>
+        <td><span class="badge badge-blue">{{ p.party_type }}</span></td>
+        <td>{{ p.phone or '—' }}</td>
+        <td>{{ p.gstin or '—' }}</td>
+        <td>{{ p.address or '—' }}</td>
+        <td class="text-right">
+          {% if p.balance > 0 %}<span class="badge badge-green">Receivable ₹{{ "%.2f"|format(p.balance) }}</span>
+          {% elif p.balance < 0 %}<span class="badge badge-amber">Payable ₹{{ "%.2f"|format(-p.balance) }}</span>
+          {% else %}₹0.00{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

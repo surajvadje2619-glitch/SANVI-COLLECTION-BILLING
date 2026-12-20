@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Good day, {{ settings.user_name }}</h1>
+    <div class="page-sub">Quantity movement, stock balance and inventory value across every product.</div>
+  </div>
+  <div style="display:flex;gap:8px;">
+    <a href="{{ url_for('stock', tab='ledger') }}" class="btn">Stock ledger</a>
+    <a href="{{ url_for('billing') }}" class="btn btn-primary">+ New Bill</a>
+  </div>
+</div>
+
+<div class="grid-3" style="margin-bottom:18px;">
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Total Products</span><span class="kpi-icon">P</span></div>
+    <div class="kpi-val">{{ total_products }}</div>
+    <div class="kpi-sub">{{ active_products }} active</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Total Stock Quantity</span><span class="kpi-icon">Q</span></div>
+    <div class="kpi-val">{{ "%.0f"|format(total_stock_qty) }}</div>
+    <div class="kpi-sub">Across all products</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Total Stock Value</span><span class="kpi-icon">₹</span></div>
+    <div class="kpi-val">₹{{ "{:,.0f}".format(total_stock_val) }}</div>
+    <div class="kpi-sub">₹{{ "{:,.0f}".format(total_stock_val) }} remaining cost value</div>
+  </div>
+</div>
+
+<div style="font-weight:700;font-size:13.5px;margin-bottom:10px;">Business</div>
+<div class="grid-4" style="margin-bottom:14px;">
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Today's Sales</span><span class="kpi-icon" style="background:#fdf2f8;color:#db2777;">↑</span></div>
+    <div class="kpi-val">₹{{ "{:,.0f}".format(today_sales) }}</div>
+    <div class="kpi-sub">{{ today_sales_cnt }} invoices</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Today's Purchases</span><span class="kpi-icon" style="background:#f0fdf4;color:#16a34a;">↓</span></div>
+    <div class="kpi-val">₹{{ "{:,.0f}".format(today_purch) }}</div>
+    <div class="kpi-sub">{{ today_purch_cnt }} bills</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Receivables</span><span class="kpi-icon">R</span></div>
+    <div class="kpi-val">₹{{ "{:,.0f}".format(receivables) }}</div>
+    <div class="kpi-sub">Customer dues</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Payables</span><span class="kpi-icon" style="background:#fffbeb;color:#d97706;">P</span></div>
+    <div class="kpi-val">₹{{ "{:,.0f}".format(payables) }}</div>
+    <div class="kpi-sub">Supplier dues</div>
+  </div>
+</div>
+
+<div class="grid-3" style="margin-bottom:18px;">
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Gross Profit (this month)</span><span class="kpi-icon">₹</span></div>
+    <div class="kpi-val">₹{{ "{:,.0f}".format(gross_profit) }}</div>
+    <div class="kpi-sub">on ₹{{ "{:,.0f}".format(month_net_rev) }} net revenue</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Net Profit (this month)</span><span class="kpi-icon">₹</span></div>
+    <div class="kpi-val">₹{{ "{:,.0f}".format(net_profit) }}</div>
+    <div class="kpi-sub">after ₹{{ "{:,.0f}".format(month_expenses) }} expenses</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>GST (this month)</span><span class="kpi-icon">%</span></div>
+    <div class="kpi-val">₹{{ "{:,.0f}".format(net_gst) }}</div>
+    <div class="kpi-sub">output ₹{{ "{:,.0f}".format(output_gst) }} − ITC ₹{{ "{:,.0f}".format(month_itc) }}</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title">Sales &amp; purchases</div>
+    <div class="card-sub">Last 30 days, by invoice and bill date</div>
+    <canvas id="spChart" height="140" style="width:100%;"></canvas>
+  </div>
+  <div class="card">
+    <div class="card-title">Top selling</div>
+    <div class="card-sub">By invoiced value, last 30 days</div>
+    {% if top_selling %}
+      <table>
+        <thead><tr><th>Item</th><th class="text-right">Qty</th><th class="text-right">Amount</th></tr></thead>
+        <tbody>
+          {% for row in top_selling %}
+          <tr>
+            <td><strong>{{ row.item_name }}</strong><br><span style="font-size:11px;color:var(--text-muted);">{{ row.item_code }}</span></td>
+            <td class="text-right">{{ "%.0f"|format(row.qty) }}</td>
+            <td class="text-right">₹{{ "{:,.0f}".format(row.amt) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div style="padding:28px 0;text-align:center;color:var(--text-muted);">No sales recorded in the last 30 days.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const canvas = document.getElementById("spChart");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const sales = {{ chart_sales|tojson }};
+  const purch = {{ chart_purch|tojson }};
+  const labels = {{ chart_labels|tojson }};
+  const w = canvas.width = canvas.parentElement.clientWidth - 10;
+  const h = canvas.height = 170;
+  const maxVal = Math.max(100, ...sales, ...purch);
+  const padL = 40, padB = 22, padT = 12, padR = 10;
+  const cw = w - padL - padR, ch = h - padT - padB;
+
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) {
+    const y = padT + (ch * i) / 3;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+    ctx.fillStyle = "#64748b"; ctx.font = "10px sans-serif";
+    ctx.fillText("₹" + Math.round(maxVal * (1 - i / 3)), 2, y + 3);
+  }
+
+  const barW = Math.max(3, (cw / labels.length) * 0.34);
+  labels.forEach((lbl, idx) => {
+    const x = padL + (idx / labels.length) * cw;
+    const sh = (sales[idx] / maxVal) * ch;
+    const ph = (purch[idx] / maxVal) * ch;
+    ctx.fillStyle = "#2563eb";
+    ctx.fillRect(x, padT + ch - sh, barW, sh);
+    ctx.fillStyle = "#16a34a";
+    ctx.fillRect(x + barW + 1, padT + ch - ph, barW, ph);
+    if (idx % 5 === 0) {
+      ctx.fillStyle = "#64748b"; ctx.font = "10px sans-serif";
+      ctx.fillText(lbl, x, h - 5);
+    }
+  });
+})();
+</script>
+{% endblock %}

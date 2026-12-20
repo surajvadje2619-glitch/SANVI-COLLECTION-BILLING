@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Products — {{ settings.store_name|title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Products</h1>
+    <div class="page-sub">All SKU variants across styles with live stock, MRP, retail &amp; cost</div>
+  </div>
+  <div style="display:flex;gap:8px;">
+    <form method="get" style="display:flex;gap:6px;">
+      <input type="text" name="q" value="{{ q }}" placeholder="Filter code, name, barcode..." style="width:220px;" />
+      <button class="btn" type="submit">Search</button>
+    </form>
+    <a href="{{ url_for('style_edit') }}" class="btn btn-primary">+ New Style</a>
+  </div>
+</div>
+
+<div class="card" style="padding:0;">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Item Code</th>
+          <th>Product / Style</th>
+          <th>Size / Colour</th>
+          <th>Barcode</th>
+          <th>HSN / GST</th>
+          <th class="text-right">MRP ₹</th>
+          <th class="text-right">Retail ₹</th>
+          <th class="text-right">Cost ₹</th>
+          <th class="text-right">In Stock</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in products %}
+        <tr>
+          <td><a href="{{ url_for('style_edit', style_id=p.style_id) }}" style="color:var(--primary);font-weight:600;">{{ p.item_code }}</a></td>
+          <td><strong>{{ p.style_name }}</strong><br><span style="font-size:11px;color:var(--text-muted);">{{ p.category }} · {{ p.brand }}</span></td>
+          <td>{{ p.size or '—' }}{% if p.colour %} · {{ p.colour }}{% endif %}</td>
+          <td><code>{{ p.barcode }}</code></td>
+          <td>{{ p.hsn_code or '—' }} ({{ "%.0f"|format(p.gst_rate) }}%)</td>
+          <td class="text-right">₹{{ "%.0f"|format(p.mrp) }}</td>
+          <td class="text-right">₹{{ "%.0f"|format(p.retail_price) }}</td>
+          <td class="text-right">₹{{ "%.0f"|format(p.cost_price) }}</td>
+          <td class="text-right"><strong>{{ "%.0f"|format(p.stock_qty) }} {{ p.unit }}</strong></td>
+          <td><span class="badge {% if p.status == 'Active' %}badge-green{% else %}badge-gray{% endif %}">{{ p.status }}</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:24px;">No products found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
